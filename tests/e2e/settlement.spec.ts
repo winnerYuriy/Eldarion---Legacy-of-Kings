@@ -98,6 +98,21 @@ test.describe('екран поселення (Етап 3)', () => {
     await expect(page.getByText('Потрібно: Казарма')).toBeVisible();
   });
 
+  test('на малому екрані вікно будівництва вміщується й прокручується до ринку', async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 480 });
+    await startCampaign(page);
+    await slot(page, 'slot-5').getByRole('button', { name: 'Будувати' }).click();
+
+    const dialog = page.getByRole('dialog', { name: /Будівництво/ });
+    const box = (await dialog.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(480);
+
+    const market = dialog.getByRole('button', { name: 'Будувати: Ринок' });
+    await market.scrollIntoViewIfNeeded();
+    await expect(market).toBeInViewport();
+  });
+
   test('«Нова гра» починає кампанію заново', async ({ page }) => {
     await startCampaign(page);
     await endTurn(page);

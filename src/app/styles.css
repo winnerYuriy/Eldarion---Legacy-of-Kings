@@ -432,7 +432,9 @@ select {
   display: flex;
   flex-direction: column;
   width: min(36rem, 100%);
-  max-height: min(44rem, 100%);
+  /* Висота обмежена екраном (мінус відступи фону): інакше на малих екранах
+     низ вікна виходить за межі, і його не прокрутити. */
+  max-height: min(44rem, calc(100dvh - 2rem));
   border: 1px solid var(--c-border);
   border-radius: var(--radius);
   background:
@@ -485,6 +487,8 @@ select {
 }
 
 .window__body {
+  /* min-height: 0 дозволяє тілу стискатися у flex-колонці й прокручуватися. */
+  min-height: 0;
   padding: 1.1rem 1.25rem;
   overflow-y: auto;
   line-height: 1.55;
@@ -782,7 +786,10 @@ kbd {
   background: rgb(8 6 4 / 0.78);
 }
 
-.settlement-screen > * {
+/* Вміст над затемненням фону. Лише шапка й макет: вікна й повідомлення мають
+   лишатися position: fixed, інакше вони опиняються в потоці сторінки. */
+.settlement-bar,
+.settlement-layout {
   position: relative;
 }
 
