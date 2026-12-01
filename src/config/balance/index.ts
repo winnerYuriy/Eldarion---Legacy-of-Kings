@@ -1,8 +1,8 @@
 import type { GameConfigInput } from '../../domain/config/gameConfig';
 import { equipment, units } from './army';
 import { buildings } from './buildings';
-import { economy, resources } from './economy';
-import { settlementTiers, slotUnlock } from './settlementTiers';
+import { economy, market, resources } from './economy';
+import { construction, settlementTiers, slotUnlock } from './settlementTiers';
 import { startingSettlement } from './startingSettlement';
 
 /**
@@ -11,6 +11,8 @@ import { startingSettlement } from './startingSettlement';
  */
 export const gameConfigInput = {
   economy,
+  construction,
+  market,
   resources,
   buildings,
   settlementTiers,

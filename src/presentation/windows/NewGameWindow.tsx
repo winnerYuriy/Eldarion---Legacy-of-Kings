@@ -1,11 +1,13 @@
 import { strings } from '../../config/content/strings.uk';
 import { IMAGES } from '../assets';
+import { startNewGameSession, useGameConfig } from '../state/gameSessionStore';
 import { useUiStore } from '../state/uiStore';
 import { Window } from '../ui/Window';
 
 export function NewGameWindow() {
   const closeWindow = useUiStore((state) => state.closeWindow);
   const startCampaign = useUiStore((state) => state.startCampaign);
+  const config = useGameConfig();
   const t = strings.newGame;
 
   return (
@@ -19,7 +21,14 @@ export function NewGameWindow() {
           <button type="button" className="button" onClick={closeWindow}>
             {strings.common.cancel}
           </button>
-          <button type="button" className="button button--primary" onClick={startCampaign}>
+          <button
+            type="button"
+            className="button button--primary"
+            onClick={() => {
+              startNewGameSession(config);
+              startCampaign();
+            }}
+          >
             {t.start}
           </button>
         </>

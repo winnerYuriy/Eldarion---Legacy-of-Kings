@@ -50,3 +50,10 @@ export const slotUnlock = {
   time: 1,
   growthFactor: 1.5,
 } satisfies GameConfigInput['slotUnlock'];
+
+/** Будівельна черга, межа рівня в MVP і повернення при демонтажі (GAME_BALANCE.md §4.2, §5.2, B-03). */
+export const construction = {
+  maxQueueLength: 3,
+  maxSettlementTier: 2,
+  demolishRefundRate: 0.5,
+} satisfies GameConfigInput['construction'];

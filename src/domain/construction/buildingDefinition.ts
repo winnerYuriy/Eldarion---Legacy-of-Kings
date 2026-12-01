@@ -53,5 +53,7 @@ export const buildingDefinitionSchema = z.object({
   crafting: craftingSchema.optional(),
   /** Будівля наймає війська (GAME_BALANCE.md §8.1). */
   recruitment: z.boolean().optional(),
+  /** Будівля дає доступ до ринку (GAME_BALANCE.md §5.4). */
+  market: z.boolean().optional(),
 });
 export type BuildingDefinition = z.infer<typeof buildingDefinitionSchema>;

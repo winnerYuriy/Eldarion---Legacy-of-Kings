@@ -83,6 +83,8 @@ export const buildings = [
     cost: { gold: 160, wood: 50, stone: 10 },
     buildTime: 2,
     maxWorkers: 0,
+    maxPerSettlement: 1,
     demolishable: true,
+    market: true,
   },
 ] satisfies GameConfigInput['buildings'];

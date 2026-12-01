@@ -21,6 +21,8 @@ export const gameStateSchema = z.object({
   settlements: z.array(settlementSchema),
   /** Хід, для якого вже виконано економічну фазу; захищає від повторного нарахування (§8). */
   lastEconomyTurn: nonNegativeIntSchema,
+  /** Лічильник для детермінованих ID нових сутностей (споруд тощо). */
+  nextId: positiveIntSchema,
 });
 export type GameState = z.infer<typeof gameStateSchema>;
 
@@ -32,6 +34,7 @@ export function createInitialGameState(config: GameConfig): GameState {
     activePlayerId: settlement.ownerId,
     settlements: [settlement],
     lastEconomyTurn: 0,
+    nextId: 1,
   };
 }
 
@@ -44,4 +47,9 @@ export function replaceSettlement(state: GameState, settlement: Settlement): Gam
     ...state,
     settlements: state.settlements.map((s) => (s.id === settlement.id ? settlement : s)),
   };
+}
+
+/** Видає новий унікальний ID і повертає стан із наступним значенням лічильника. */
+export function allocateId(state: GameState, prefix: string): { id: Id; state: GameState } {
+  return { id: `${prefix}-${state.nextId}`, state: { ...state, nextId: state.nextId + 1 } };
 }

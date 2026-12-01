@@ -17,3 +17,14 @@ export const resources = [
   { id: 'iron', baseCapacity: 75 },
   { id: 'food', baseCapacity: 200 },
 ] satisfies GameConfigInput['resources'];
+
+/** Ринок (GAME_BALANCE.md §5.4): купівля вдвічі дорожча за продаж; золото не торгується. */
+export const market = {
+  limitPerResourcePerTurn: 50,
+  prices: {
+    wood: { sell: 4, buy: 8 },
+    stone: { sell: 4, buy: 8 },
+    iron: { sell: 10, buy: 20 },
+    food: { sell: 2, buy: 4 },
+  },
+} satisfies GameConfigInput['market'];

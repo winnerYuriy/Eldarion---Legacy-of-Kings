@@ -70,7 +70,12 @@ describe('placeBuildingInSlot', () => {
     if (!result.ok) return;
     expect(result.value.slots[4]?.buildingId).toBe('building-new');
     expect(result.value.buildings).toHaveLength(5);
-    expect(checkSettlementInvariants(result.value, config)).toEqual([]);
+    // Споруда, що будується, має бути в черзі — так її ставить startConstruction.
+    const queued: Settlement = {
+      ...result.value,
+      constructionQueue: [{ kind: 'build', buildingId: 'building-new', turnsRemaining: 3 }],
+    };
+    expect(checkSettlementInvariants(queued, config)).toEqual([]);
     expect(before.slots[4]?.buildingId).toBeNull();
   });
 

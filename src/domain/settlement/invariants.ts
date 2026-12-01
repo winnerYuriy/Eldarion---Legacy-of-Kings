@@ -131,5 +131,40 @@ export function checkSettlementInvariants(settlement: Settlement, config: GameCo
     ...checkSlots(settlement, config),
     ...checkBuildings(settlement, config),
     ...checkWorkersAndHousing(settlement, config),
+    ...checkConstructionQueue(settlement, config),
   ];
+}
+
+function checkConstructionQueue(settlement: Settlement, config: GameConfig): DomainError[] {
+  const errors: DomainError[] = [];
+  const queue = settlement.constructionQueue;
+  if (queue.length > config.construction.maxQueueLength) {
+    errors.push(violation('queue length <= maxQueueLength', { length: queue.length }));
+  }
+  const queuedBuildings = new Set<Id>();
+  for (const task of queue) {
+    if (task.kind === 'build') {
+      queuedBuildings.add(task.buildingId);
+      const building = settlement.buildings.find((b) => b.id === task.buildingId);
+      if (!building || building.status !== 'constructing') {
+        errors.push(violation('build task references a constructing building', { buildingId: task.buildingId }));
+      } else if (building.turnsRemaining !== task.turnsRemaining) {
+        errors.push(violation('constructing building turns match its task', { buildingId: task.buildingId }));
+      }
+    } else if (task.kind === 'unlockSlot') {
+      const slot = settlement.slots.find((s) => s.id === task.slotId);
+      if (!slot || slot.unlocked) {
+        errors.push(violation('unlock task references a locked slot', { slotId: task.slotId }));
+      }
+    }
+  }
+  if (queue.filter((t) => t.kind === 'upgradeTier').length > 1) {
+    errors.push(violation('at most one upgrade in the queue'));
+  }
+  for (const building of settlement.buildings) {
+    if (building.status === 'constructing' && !queuedBuildings.has(building.id)) {
+      errors.push(violation('constructing building is in the queue', { buildingId: building.id }));
+    }
+  }
+  return errors;
 }

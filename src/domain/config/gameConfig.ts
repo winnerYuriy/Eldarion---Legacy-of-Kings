@@ -7,7 +7,9 @@ import {
   slotUnlockSchema,
   type SettlementTier,
 } from '../construction/settlementTier';
+import { constructionRulesSchema } from '../construction/constructionRules';
 import { economyRulesSchema } from '../economy/economyRules';
+import { marketRulesSchema } from '../economy/marketRules';
 import { resourceDefinitionSchema } from '../economy/resourceDefinition';
 import { RESOURCE_TYPES, resourceStockSchema } from '../economy/resources';
 import { domainError, type DomainError } from '../shared/errors';
@@ -44,6 +46,8 @@ export type StartingSettlement = z.infer<typeof startingSettlementSchema>;
 /** Повна конфігурація гри (TECHNICAL_DESIGN.md §13). */
 export const gameConfigSchema = z.object({
   economy: economyRulesSchema,
+  construction: constructionRulesSchema,
+  market: marketRulesSchema,
   resources: z.array(resourceDefinitionSchema),
   buildings: z.array(buildingDefinitionSchema),
   settlementTiers: z.array(settlementTierSchema),
@@ -193,6 +197,24 @@ function checkBuildings(config: GameConfig): DomainError[] {
   return errors;
 }
 
+function checkConstructionAndMarket(config: GameConfig): DomainError[] {
+  const errors: DomainError[] = [];
+  if (!findSettlementTier(config, config.construction.maxSettlementTier)) {
+    errors.push(ruleViolation('maxSettlementTier is a defined tier', {
+      tier: config.construction.maxSettlementTier,
+    }));
+  }
+  if (config.market.prices.gold !== undefined) {
+    errors.push(ruleViolation('gold is not tradable on the market'));
+  }
+  for (const [resource, price] of Object.entries(config.market.prices)) {
+    if (price.buy < price.sell) {
+      errors.push(ruleViolation('market buy price >= sell price', { resource }));
+    }
+  }
+  return errors;
+}
+
 function checkStartingSettlement(config: GameConfig): DomainError[] {
   const errors: DomainError[] = [];
   const start = config.startingSettlement;
@@ -274,6 +296,7 @@ export function validateGameConfig(raw: unknown): Result<GameConfig> {
     ...checkTiers(config),
     ...checkReferences(config),
     ...checkBuildings(config),
+    ...checkConstructionAndMarket(config),
     ...checkStartingSettlement(config),
   ]);
 }
