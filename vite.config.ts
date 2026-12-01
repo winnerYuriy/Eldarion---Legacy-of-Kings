@@ -7,6 +7,9 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 };
 
 export default defineConfig({
+  // Відносні шляхи: збірка працює з будь-якої адреси — локально, у підпапці
+  // GitHub Pages (https://<користувач>.github.io/<репозиторій>/) чи на власному домені.
+  base: './',
   plugins: [react()],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),

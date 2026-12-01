@@ -30,3 +30,6 @@ Thumbs.db
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Вхідні матеріали для оцінки (не входять у гру)
+incoming-art/

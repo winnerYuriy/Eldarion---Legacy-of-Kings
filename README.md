@@ -39,6 +39,23 @@ Dev-сервер відкривається на `http://localhost:5173`.
 npx playwright install chromium
 ```
 
+## Публікація на GitHub Pages
+
+Після кожного push у `main` GitHub Actions перевіряє проєкт (`npm run check`) і, якщо все зелене, публікує збірку на GitHub Pages (`.github/workflows/deploy-pages.yml`). Збірка використовує відносні шляхи, тож працює з будь-якої адреси.
+
+**Одноразове налаштування:**
+
+1. Створіть репозиторій на [github.com/new](https://github.com/new) без README, `.gitignore` і ліцензії. На безкоштовному плані GitHub Pages працює лише для **публічних** репозиторіїв: увесь код, документація й зображення будуть відкриті.
+2. У репозиторії відкрийте **Settings → Pages** і в полі **Source** оберіть **GitHub Actions**.
+3. Підключіть репозиторій і надішліть код (Git попросить увійти в GitHub через браузер):
+   ```bash
+   git remote add origin https://github.com/<користувач>/<репозиторій>.git
+   git push -u origin main
+   ```
+4. На вкладці **Actions** дочекайтеся зеленої галочки. Гра буде за адресою `https://<користувач>.github.io/<репозиторій>/`.
+
+Далі кожен `git push` у `main` оновлює гру автоматично.
+
 ## Налагодження
 
 - `http://localhost:5173/?hotspots` — показує клікабельні зони головного меню (бірюзові рамки). Координати зон задаються в пікселях зображення в `src/presentation/screens/mainMenuLayout.ts`.
