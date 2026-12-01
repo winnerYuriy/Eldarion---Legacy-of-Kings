@@ -8,15 +8,25 @@ export const IMAGES = {
 
 export type ImageId = keyof typeof IMAGES;
 
+/** Вступний ролик (H.264 + AAC, ~6.6 с). Стрімиться під час показу, а не завантажується заздалегідь. */
+export const INTRO_VIDEO = `${base}assets/video/intro.mp4`;
+
 /** Ресурси, які мають бути завантажені до показу головного меню. */
 export const STARTUP_ASSETS: readonly string[] = [IMAGES.loadingScreen, IMAGES.mainMenu];
+
+/**
+ * Скільки чекати на decode(). У вкладці, яку браузер не малює (фонова вкладка,
+ * прихована панель), decode() може не завершитися взагалі — тоді не блокуємо гру.
+ */
+const DECODE_TIMEOUT_MS = 300;
 
 function preloadImage(url: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => {
-      // decode() гарантує, що зображення готове до малювання без ривка.
-      image.decode().then(resolve, () => resolve());
+      // decode() прибирає ривок під час першого показу, але він — лише бонус.
+      const timeout = new Promise<void>((done) => window.setTimeout(done, DECODE_TIMEOUT_MS));
+      Promise.race([image.decode().catch(() => undefined), timeout]).then(() => resolve());
     };
     image.onerror = () => reject(new Error(`Не вдалося завантажити ${url}`));
     image.src = url;

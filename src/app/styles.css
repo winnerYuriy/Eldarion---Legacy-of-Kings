@@ -206,6 +206,25 @@ select {
   text-shadow: 0 1px 6px rgb(0 0 0 / 0.9);
 }
 
+@keyframes pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.loading-screen__continue {
+  padding: 0.6rem 1.5rem;
+  border: 0;
+  background: none;
+  color: var(--c-gold-bright);
+  font-family: var(--font-display);
+  font-size: clamp(1rem, 2.2vw, 1.3rem);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  text-shadow: 0 0 14px rgb(243 213 140 / 0.6), 0 2px 6px #000;
+  cursor: pointer;
+  animation: pulse 2s ease-in-out infinite;
+}
+
 .loading-screen__error {
   display: grid;
   justify-items: center;
@@ -218,6 +237,51 @@ select {
 
 .loading-screen__hint {
   margin-bottom: 0.75rem !important;
+  color: var(--c-text-muted);
+}
+
+/* ---------- Вступний ролик ---------- */
+.intro-screen {
+  position: relative;
+  height: 100%;
+  background: #000;
+  animation: fade-in 300ms ease-out;
+}
+
+.intro-screen__video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  cursor: pointer;
+}
+
+.intro-screen__skip {
+  position: absolute;
+  right: 2rem;
+  bottom: 2rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid rgb(217 178 95 / 0.5);
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 0.45);
+  color: var(--c-text);
+  font-family: var(--font-display);
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  opacity: 0.75;
+  transition: opacity 150ms, border-color 150ms;
+}
+
+.intro-screen__skip:hover,
+.intro-screen__skip:focus-visible {
+  opacity: 1;
+  border-color: var(--c-gold-bright);
+}
+
+.intro-screen__hint {
+  margin-left: 0.5rem;
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
   color: var(--c-text-muted);
 }
 

@@ -18,10 +18,27 @@ function trackErrors(page: Page): string[] {
   return errors;
 }
 
+const continueButton = (page: Page) => page.getByRole('button', { name: 'Натисніть, щоб продовжити' });
+const skipButton = (page: Page) => page.getByRole('button', { name: /Пропустити/ });
+const mainMenu = (page: Page) => page.getByRole('navigation', { name: 'Головне меню' });
+
+/**
+ * Від екрана завантаження до головного меню. Ролик пропускається, якщо він показався
+ * (у Chromium без H.264 він може одразу завершитися помилкою — тоді гра сама йде в меню).
+ */
+async function enterMenu(page: Page) {
+  await continueButton(page).click({ timeout: 10_000 });
+  await expect(mainMenu(page).or(skipButton(page))).toBeVisible({ timeout: 10_000 });
+  if (await skipButton(page).isVisible()) {
+    await skipButton(page).click({ timeout: 2_000 }).catch(() => undefined);
+  }
+  await expect(mainMenu(page)).toBeVisible({ timeout: 12_000 });
+}
+
 async function openMainMenu(page: Page) {
   await page.goto('/');
   await expect(page.getByRole('progressbar')).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Головне меню' })).toBeVisible({ timeout: 10_000 });
+  await enterMenu(page);
 }
 
 const menuItem = (page: Page, label: string) =>
@@ -107,7 +124,7 @@ test.describe('запуск і головне меню', () => {
     await expect(page.getByRole('dialog').getByText('25%')).toBeVisible();
 
     await page.reload();
-    await expect(page.getByRole('navigation', { name: 'Головне меню' })).toBeVisible({ timeout: 10_000 });
+    await enterMenu(page);
     await menuItem(page, 'Налаштування').click();
     await expect(page.getByRole('slider', { name: 'Музика' })).toHaveValue('25');
 
@@ -159,4 +176,84 @@ test('зони меню масштабуються разом із зображ�
     expect(exit.y - stage.y).toBeCloseTo((381 / 768) * stage.height, 0);
     expect(stage.width / stage.height).toBeCloseTo(1344 / 768, 2);
   }
+});
+
+test.describe('вступний ролик', () => {
+  let pageErrors: string[];
+
+  test.beforeEach(({ page }) => {
+    pageErrors = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+  });
+
+  test.afterEach(() => {
+    expect(pageErrors).toEqual([]);
+  });
+
+  /** Ролик «вантажиться» безкінечно — екран лишається, доки гравець не пропустить. */
+  async function holdIntroVideo(page: Page) {
+    await page.route('**/assets/video/intro.mp4', () => undefined);
+  }
+
+  test('після натискання показується ролик; «Пропустити» веде в меню', async ({ page }) => {
+    await holdIntroVideo(page);
+    await page.goto('/');
+    await continueButton(page).click({ timeout: 10_000 });
+
+    // Той самий клік не повинен одразу пропустити ролик.
+    await expect(page.locator('[data-screen=intro] video')).toBeVisible();
+    await expect(skipButton(page)).toBeVisible();
+    await expect(mainMenu(page)).toBeHidden();
+
+    await skipButton(page).click();
+    await expect(mainMenu(page)).toBeVisible();
+  });
+
+  test('Esc пропускає ролик', async ({ page }) => {
+    await holdIntroVideo(page);
+    await page.goto('/');
+    await continueButton(page).click({ timeout: 10_000 });
+    await expect(skipButton(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(mainMenu(page)).toBeVisible();
+  });
+
+  test('продовжити можна й клавішею', async ({ page }) => {
+    await holdIntroVideo(page);
+    await page.goto('/');
+    await expect(continueButton(page)).toBeVisible({ timeout: 10_000 });
+    await page.keyboard.press('Enter');
+    await expect(skipButton(page)).toBeVisible();
+  });
+
+  test('якщо ролик не завантажився, гра сама переходить у меню', async ({ page }) => {
+    await page.route('**/assets/video/intro.mp4', (route) => route.fulfill({ status: 404, body: '' }));
+    await page.goto('/');
+    await continueButton(page).click({ timeout: 10_000 });
+    await expect(mainMenu(page)).toBeVisible({ timeout: 5_000 });
+  });
+
+  test('вимкнений у налаштуваннях вступ не показується й не завантажується', async ({ page }) => {
+    const videoRequests: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/assets/video/')) videoRequests.push(request.url());
+    });
+    await holdIntroVideo(page);
+    await openMainMenu(page);
+
+    await menuItem(page, 'Налаштування').click();
+    const toggle = page.getByRole('checkbox', { name: 'Показувати вступний ролик' });
+    await expect(toggle).toBeChecked();
+    await toggle.uncheck();
+    await page.keyboard.press('Escape');
+
+    await page.reload();
+    videoRequests.length = 0;
+    await continueButton(page).click({ timeout: 10_000 });
+    await expect(mainMenu(page)).toBeVisible();
+    expect(videoRequests).toEqual([]);
+
+    await menuItem(page, 'Налаштування').click();
+    await expect(page.getByRole('checkbox', { name: 'Показувати вступний ролик' })).not.toBeChecked();
+  });
 });

@@ -15,11 +15,31 @@ describe('навігація між екранами (uiStore)', () => {
     expect(state().openWindow).toBeNull();
   });
 
-  it('завантаження → головне меню, повторний виклик нічого не ламає', () => {
-    state().finishLoading();
+  const toMenu = () => state().finishLoading({ playIntro: false });
+
+  it('завантаження → головне меню, якщо вступ вимкнено; повторний виклик нічого не ламає', () => {
+    toMenu();
     expect(state().screen).toBe('mainMenu');
     state().startCampaign();
-    state().finishLoading();
+    toMenu();
+    expect(state().screen).toBe('game');
+  });
+
+  it('завантаження → вступний ролик → головне меню', () => {
+    state().finishLoading({ playIntro: true });
+    expect(state().screen).toBe('intro');
+    state().showWindow('settings');
+    expect(state().openWindow).toBeNull();
+    state().finishIntro();
+    expect(state().screen).toBe('mainMenu');
+  });
+
+  it('завершення ролика поза екраном ролика нічого не змінює', () => {
+    state().finishIntro();
+    expect(state().screen).toBe('loading');
+    toMenu();
+    state().startCampaign();
+    state().finishIntro();
     expect(state().screen).toBe('game');
   });
 
@@ -27,7 +47,7 @@ describe('навігація між екранами (uiStore)', () => {
     state().showWindow('settings');
     expect(state().openWindow).toBeNull();
 
-    state().finishLoading();
+    toMenu();
     for (const window of MENU_WINDOWS) {
       state().showWindow(window);
       expect(state().openWindow).toBe(window);
@@ -37,7 +57,7 @@ describe('навігація між екранами (uiStore)', () => {
   });
 
   it('нова гра закриває вікно й відкриває екран кампанії; меню повертає назад', () => {
-    state().finishLoading();
+    toMenu();
     state().showWindow('newGame');
     state().startCampaign();
     expect(state()).toMatchObject({ screen: 'game', openWindow: null });
@@ -46,7 +66,7 @@ describe('навігація між екранами (uiStore)', () => {
   });
 
   it('вихід показує екран прощання', () => {
-    state().finishLoading();
+    toMenu();
     state().showWindow('exit');
     state().exitGame();
     expect(state()).toMatchObject({ screen: 'farewell', openWindow: null });
@@ -57,11 +77,21 @@ describe('налаштування', () => {
   it('пошкоджені дані замінюються значеннями за замовчуванням по полях', () => {
     expect(sanitizeSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(sanitizeSettings('garbage')).toEqual(DEFAULT_SETTINGS);
-    expect(sanitizeSettings({ musicVolume: 30, effectsVolume: 'loud' })).toEqual({
+    expect(sanitizeSettings({ musicVolume: 30, effectsVolume: 'loud', showIntro: 'yes' })).toEqual({
       musicVolume: 30,
       effectsVolume: DEFAULT_SETTINGS.effectsVolume,
+      showIntro: DEFAULT_SETTINGS.showIntro,
     });
     expect(sanitizeSettings({ musicVolume: 150, effectsVolume: -1 })).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('налаштування старого формату без showIntro отримують значення за замовчуванням', () => {
+    expect(sanitizeSettings({ musicVolume: 40, effectsVolume: 60 })).toEqual({
+      musicVolume: 40,
+      effectsVolume: 60,
+      showIntro: true,
+    });
+    expect(sanitizeSettings({ ...DEFAULT_SETTINGS, showIntro: false }).showIntro).toBe(false);
   });
 
   it('гучність обмежується діапазоном 0–100', () => {

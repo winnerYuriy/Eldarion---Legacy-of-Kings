@@ -64,6 +64,8 @@ export function SettingsWindow() {
   const setMusicVolume = useSettingsStore((state) => state.setMusicVolume);
   const setEffectsVolume = useSettingsStore((state) => state.setEffectsVolume);
   const resetSettings = useSettingsStore((state) => state.resetSettings);
+  const showIntro = useSettingsStore((state) => state.showIntro);
+  const setShowIntro = useSettingsStore((state) => state.setShowIntro);
   const fullscreen = useFullscreen();
   const languageId = useId();
   const t = strings.settings;
@@ -98,6 +100,15 @@ export function SettingsWindow() {
 
       <section className="settings-section">
         <h3 className="section-title">{t.displaySection}</h3>
+        <label className="setting setting--toggle">
+          <input
+            type="checkbox"
+            name="showIntro"
+            checked={showIntro}
+            onChange={(event) => setShowIntro(event.target.checked)}
+          />
+          <span className="setting__label">{t.showIntro}</span>
+        </label>
         {fullscreen.supported ? (
           <label className="setting setting--toggle">
             <input type="checkbox" checked={fullscreen.active} onChange={fullscreen.toggle} />

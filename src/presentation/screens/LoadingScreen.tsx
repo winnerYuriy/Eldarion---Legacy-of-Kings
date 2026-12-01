@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { strings } from '../../config/content/strings.uk';
 import { IMAGES, STARTUP_ASSETS, preloadAssets } from '../assets';
+import { useSettingsStore } from '../state/settingsStore';
 import { useUiStore } from '../state/uiStore';
 
 /** Мінімальна тривалість екрана, щоб завантаження не блимало на швидкому з'єднанні. */
@@ -8,12 +9,15 @@ const MIN_DURATION_MS = 1200;
 
 const tips = strings.loading.tips;
 
+type Phase = 'loading' | 'ready' | 'failed';
+
 export function LoadingScreen() {
   const finishLoading = useUiStore((state) => state.finishLoading);
+  const [phase, setPhase] = useState<Phase>('loading');
   const [progress, setProgress] = useState(0);
-  const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [tip] = useState(() => tips[Math.floor(Math.random() * tips.length)] ?? tips[0]);
+  const continueRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -25,20 +29,40 @@ export function LoadingScreen() {
       .then(() => {
         const remaining = Math.max(0, MIN_DURATION_MS - (performance.now() - startedAt));
         window.setTimeout(() => {
-          if (!cancelled) finishLoading();
+          if (!cancelled) setPhase('ready');
         }, remaining);
       })
       .catch(() => {
-        if (!cancelled) setFailed(true);
+        if (!cancelled) setPhase('failed');
       });
 
     return () => {
       cancelled = true;
     };
-  }, [attempt, finishLoading]);
+  }, [attempt]);
+
+  // Перехід далі — лише після дії гравця: так браузер дозволить відтворити ролик зі звуком.
+  useEffect(() => {
+    if (phase !== 'ready') return;
+    continueRef.current?.focus();
+    const proceed = () => finishLoading({ playIntro: useSettingsStore.getState().showIntro });
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat || ['Shift', 'Control', 'Alt', 'Meta', 'Tab'].includes(event.key)) return;
+      event.preventDefault();
+      proceed();
+    };
+    // Саме click, а не pointerdown: інакше той самий клік «долетить» до ролика
+    // після зміни екрана й одразу його пропустить.
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('click', proceed);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('click', proceed);
+    };
+  }, [phase, finishLoading]);
 
   const retry = () => {
-    setFailed(false);
+    setPhase('loading');
     setProgress(0);
     setAttempt((value) => value + 1);
   };
@@ -54,7 +78,7 @@ export function LoadingScreen() {
           <span className="loading-screen__subtitle">{strings.game.subtitle}</span>
         </h1>
 
-        {failed ? (
+        {phase === 'failed' && (
           <div className="loading-screen__error" role="alert">
             <p>{strings.loading.errorTitle}</p>
             <p className="loading-screen__hint">{strings.loading.errorHint}</p>
@@ -62,7 +86,9 @@ export function LoadingScreen() {
               {strings.loading.retry}
             </button>
           </div>
-        ) : (
+        )}
+
+        {phase === 'loading' && (
           <div className="loading-screen__progress">
             <div
               className="progress"
@@ -78,6 +104,12 @@ export function LoadingScreen() {
               {percent < 100 ? strings.loading.status : strings.loading.ready} {percent}%
             </p>
           </div>
+        )}
+
+        {phase === 'ready' && (
+          <button ref={continueRef} type="button" className="loading-screen__continue">
+            {strings.loading.pressToContinue}
+          </button>
         )}
 
         <p className="loading-screen__tip">{tip}</p>

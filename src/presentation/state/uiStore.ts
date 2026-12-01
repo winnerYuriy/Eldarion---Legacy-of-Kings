@@ -4,7 +4,7 @@ import { create } from 'zustand';
  * Навігація між екранами та вікнами меню.
  * Це лише UI-стан (TECHNICAL_DESIGN.md §3.5): ігрового стану тут немає.
  */
-export type Screen = 'loading' | 'mainMenu' | 'game' | 'farewell';
+export type Screen = 'loading' | 'intro' | 'mainMenu' | 'game' | 'farewell';
 
 export const MENU_WINDOWS = ['newGame', 'continue', 'settings', 'extras', 'exit'] as const;
 export type MenuWindow = (typeof MENU_WINDOWS)[number];
@@ -12,7 +12,10 @@ export type MenuWindow = (typeof MENU_WINDOWS)[number];
 export interface UiState {
   screen: Screen;
   openWindow: MenuWindow | null;
-  finishLoading: () => void;
+  /** Завершує завантаження: показує вступний ролик або одразу головне меню. */
+  finishLoading: (options: { playIntro: boolean }) => void;
+  /** Ролик доіграв, його пропустили або він не відтворився. */
+  finishIntro: () => void;
   showWindow: (window: MenuWindow) => void;
   closeWindow: () => void;
   startCampaign: () => void;
@@ -28,8 +31,12 @@ export const initialUiState = { screen: 'loading', openWindow: null } as const s
 export const useUiStore = create<UiState>()((set, get) => ({
   ...initialUiState,
 
-  finishLoading: () => {
-    if (get().screen === 'loading') set({ screen: 'mainMenu' });
+  finishLoading: ({ playIntro }) => {
+    if (get().screen === 'loading') set({ screen: playIntro ? 'intro' : 'mainMenu' });
+  },
+
+  finishIntro: () => {
+    if (get().screen === 'intro') set({ screen: 'mainMenu' });
   },
 
   showWindow: (window) => {

@@ -11,6 +11,7 @@ import {
 interface SettingsState extends Settings {
   setMusicVolume: (value: number) => void;
   setEffectsVolume: (value: number) => void;
+  setShowIntro: (value: boolean) => void;
   resetSettings: () => void;
 }
 
@@ -20,13 +21,14 @@ export const useSettingsStore = create<SettingsState>()(
       ...DEFAULT_SETTINGS,
       setMusicVolume: (value) => set({ musicVolume: clampVolume(value) }),
       setEffectsVolume: (value) => set({ effectsVolume: clampVolume(value) }),
+      setShowIntro: (value) => set({ showIntro: value }),
       resetSettings: () => set({ ...DEFAULT_SETTINGS }),
     }),
     {
       name: SETTINGS_STORAGE_KEY,
       version: 1,
       storage: createJSONStorage(() => localStorage),
-      partialize: ({ musicVolume, effectsVolume }) => ({ musicVolume, effectsVolume }),
+      partialize: ({ musicVolume, effectsVolume, showIntro }) => ({ musicVolume, effectsVolume, showIntro }),
       merge: (persisted, current) => ({ ...current, ...sanitizeSettings(persisted) }),
     },
   ),

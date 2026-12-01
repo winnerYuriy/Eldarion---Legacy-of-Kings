@@ -22,6 +22,7 @@ export const strings = {
   loading: {
     status: 'Завантаження ресурсів…',
     ready: 'Готово',
+    pressToContinue: 'Натисніть, щоб продовжити',
     errorTitle: 'Не вдалося завантажити ресурси гри',
     errorHint: 'Перевірте з\'єднання та спробуйте ще раз.',
     retry: 'Спробувати знову',
@@ -32,6 +33,12 @@ export const strings = {
       'Склад збільшує місткість кожного ресурсу на 100 одиниць.',
       'Стрільці не отримують відповіді на свою атаку.',
     ],
+  },
+
+  intro: {
+    label: 'Вступний ролик',
+    skip: 'Пропустити',
+    skipHint: 'Esc / Пробіл',
   },
 
   menu: {
@@ -78,6 +85,7 @@ export const strings = {
     displaySection: 'Екран',
     fullscreen: 'Повноекранний режим',
     fullscreenUnavailable: 'Повноекранний режим недоступний у цьому браузері.',
+    showIntro: 'Показувати вступний ролик',
     languageSection: 'Мова',
     language: 'Мова інтерфейсу',
     languageUkrainian: 'Українська',
@@ -100,6 +108,7 @@ export const strings = {
       { id: 'loadingScreen', caption: 'Варта на скелі' },
     ],
     controls: [
+      { keys: 'Esc / Пробіл', action: 'Пропустити вступний ролик' },
       { keys: '↑ / ↓', action: 'Вибір пункту меню' },
       { keys: 'Enter / Пробіл', action: 'Підтвердити' },
       { keys: 'Tab', action: 'Перехід між елементами вікна' },
