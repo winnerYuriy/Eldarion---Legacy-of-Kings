@@ -76,6 +76,15 @@ describe('startConstruction (GAME_BALANCE.md §5, §5.2)', () => {
     );
   });
 
+  it('казарма — одна на поселення, навіть якщо перша ще будується (I-22)', () => {
+    let s = rich(start());
+    s = { ...s, slots: s.slots.map((slot) => ({ ...slot, unlocked: true })) };
+    s = value(startConstruction(s, 'slot-5', 'barracks', 'bld-1', config));
+    expect(errorCode(startConstruction(s, 'slot-6', 'barracks', 'bld-2', config))).toBe('BUILDING_LIMIT_REACHED');
+    // Ферм можна кілька.
+    expect(startConstruction(s, 'slot-6', 'farm', 'bld-2', config).ok).toBe(true);
+  });
+
   it('черга вміщує не більше 3 завдань', () => {
     let s = rich(start());
     s = { ...s, slots: s.slots.map((slot) => ({ ...slot, unlocked: true })) };

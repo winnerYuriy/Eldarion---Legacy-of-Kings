@@ -1,6 +1,6 @@
 import type { GameConfigInput } from '../../domain/config/gameConfig';
 
-/** Будівлі MVP (GAME_BALANCE.md §3.2, §3.5, §5). */
+/** Будівлі MVP (GAME_BALANCE.md §3.2, §3.5, §5). Ратуша, казарма, кузня й ринок — по одній на поселення (I-22). */
 export const buildings = [
   {
     id: 'town_hall',
@@ -64,6 +64,7 @@ export const buildings = [
     cost: { gold: 140, wood: 50, stone: 10 },
     buildTime: 3,
     maxWorkers: 0,
+    maxPerSettlement: 1,
     demolishable: true,
     crafting: { fixedWorkers: 2 },
     recruitment: true,
@@ -74,6 +75,7 @@ export const buildings = [
     cost: { gold: 180, wood: 40, stone: 20, iron: 10 },
     buildTime: 3,
     maxWorkers: 4,
+    maxPerSettlement: 1,
     demolishable: true,
     crafting: {},
   },
