@@ -1,7 +1,7 @@
 # TECHNICAL_DESIGN.md
 # ЕЛЬДАРІОН: СПАДОК КОРОЛІВ
 
-**Версія документа:** 1.2
+**Версія документа:** 1.3
 **Призначення:** технічна архітектура, модулі, структура даних і правила взаємодії систем.
 
 Посилання виду `[B-09]` вказують на рішення в `OPEN_QUESTIONS.md`.
@@ -275,13 +275,9 @@ type ResourceType =
   | "iron"
   | "food";
 
-type EquipmentType =
-  | "spear"
-  | "bow"
-  | "sword"
-  | "shield"
-  | "crossbow"
-  | "lightArmor";
+// Спорядження ідентифікується за EquipmentDefinition.id з конфігурації
+// ("spear", "bow", "sword", "shield", "crossbow", "light_armor"), а не
+// жорстким union-типом: новий рецепт не потребує зміни коду (§13).
 
 type ResourceBundle =
   Partial<Record<ResourceType, number>>;
@@ -320,7 +316,7 @@ type ConstructionTask =
 interface EquipmentOrder {
   id: Id;
   buildingId: Id;                  // казарма або кузня
-  equipment: EquipmentType;
+  equipmentId: Id;                 // EquipmentDefinition.id
   quantity: number;
   turnsRemaining: number;
 }
@@ -340,7 +336,7 @@ interface Settlement {
   tier: 1 | 2 | 3 | 4;
   population: Population;
   resources: Record<ResourceType, number>;
-  equipment: Record<EquipmentType, number>;
+  equipment: Record<Id, number>;   // EquipmentDefinition.id → кількість
   slots: BuildingSlot[];
   buildings: BuildingInstance[];
   slotUnlocksThisTier: number;
@@ -688,6 +684,11 @@ Zod-схеми є джерелом істини для типів конфігу
 
 ## 17. Журнал змін
 
+### 1.3 — 2026-12-01 (Етап 1)
+
+- Спорядження ідентифікується за `EquipmentDefinition.id`: `Settlement.equipment` — `Record<Id, number>`, `EquipmentOrder.equipmentId` замість union-типу `EquipmentType` (§6).
+- Доменні помилки містять код і структуровані деталі без тексту; текст для гравця формує Presentation за кодом через словник (§7, §11).
+
 ### 1.2 — 2026-12-01
 
 - `[I-18]` Додано тип `BattleMap`, шаблони бойових карт і фіксовану розстановку (§10).
@@ -709,4 +710,4 @@ Zod-схеми є джерелом істини для типів конфігу
 
 Початкова версія.
 
-**Кінець документа TECHNICAL_DESIGN.md, версія 1.2.**
+**Кінець документа TECHNICAL_DESIGN.md, версія 1.3.**

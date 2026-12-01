@@ -30,6 +30,14 @@ export default defineConfig([
     languageOptions: { globals: globals.node },
   },
 
+  // Тести звертаються до відомих елементів фікстур: `!` тут допустимий.
+  {
+    files: ['**/*.test.ts', 'tests/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-non-null-assertion': 'off',
+    },
+  },
+
   // Domain: чиста логіка без UI, DOM, сховищ і недетермінованих джерел.
   {
     files: ['src/domain/**/*.ts'],
