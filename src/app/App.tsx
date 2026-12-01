@@ -1,11 +1,20 @@
-import { strings } from '../config/content/strings.uk';
+import { FarewellScreen } from '../presentation/screens/FarewellScreen';
+import { GameScreen } from '../presentation/screens/GameScreen';
+import { LoadingScreen } from '../presentation/screens/LoadingScreen';
+import { MainMenuScreen } from '../presentation/screens/MainMenuScreen';
+import { useUiStore } from '../presentation/state/uiStore';
 
 export function App() {
-  return (
-    <main className="app-placeholder">
-      <h1>{strings.game.title}</h1>
-      <p className="tagline">{strings.game.tagline}</p>
-      <p className="notice">{strings.app.stageNotice}</p>
-    </main>
-  );
+  const screen = useUiStore((state) => state.screen);
+
+  switch (screen) {
+    case 'loading':
+      return <LoadingScreen />;
+    case 'mainMenu':
+      return <MainMenuScreen />;
+    case 'game':
+      return <GameScreen />;
+    case 'farewell':
+      return <FarewellScreen />;
+  }
 }

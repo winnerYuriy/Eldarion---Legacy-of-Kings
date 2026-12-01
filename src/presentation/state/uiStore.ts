@@ -1,0 +1,46 @@
+import { create } from 'zustand';
+
+/**
+ * Навігація між екранами та вікнами меню.
+ * Це лише UI-стан (TECHNICAL_DESIGN.md §3.5): ігрового стану тут немає.
+ */
+export type Screen = 'loading' | 'mainMenu' | 'game' | 'farewell';
+
+export const MENU_WINDOWS = ['newGame', 'continue', 'settings', 'extras', 'exit'] as const;
+export type MenuWindow = (typeof MENU_WINDOWS)[number];
+
+export interface UiState {
+  screen: Screen;
+  openWindow: MenuWindow | null;
+  finishLoading: () => void;
+  showWindow: (window: MenuWindow) => void;
+  closeWindow: () => void;
+  startCampaign: () => void;
+  returnToMenu: () => void;
+  exitGame: () => void;
+}
+
+export const initialUiState = { screen: 'loading', openWindow: null } as const satisfies Pick<
+  UiState,
+  'screen' | 'openWindow'
+>;
+
+export const useUiStore = create<UiState>()((set, get) => ({
+  ...initialUiState,
+
+  finishLoading: () => {
+    if (get().screen === 'loading') set({ screen: 'mainMenu' });
+  },
+
+  showWindow: (window) => {
+    if (get().screen === 'mainMenu') set({ openWindow: window });
+  },
+
+  closeWindow: () => set({ openWindow: null }),
+
+  startCampaign: () => set({ screen: 'game', openWindow: null }),
+
+  returnToMenu: () => set({ screen: 'mainMenu', openWindow: null }),
+
+  exitGame: () => set({ screen: 'farewell', openWindow: null }),
+}));

@@ -39,6 +39,11 @@ Dev-сервер відкривається на `http://localhost:5173`.
 npx playwright install chromium
 ```
 
+## Налагодження
+
+- `http://localhost:5173/?hotspots` — показує клікабельні зони головного меню (бірюзові рамки). Координати зон задаються в пікселях зображення в `src/presentation/screens/mainMenuLayout.ts`.
+- Налаштування гравця зберігаються в `localStorage` під ключем `eldarion.settings`.
+
 ## Структура
 
 ```text

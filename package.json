@@ -1,7 +1,7 @@
 {
   "name": "eldarion-legacy-of-kings",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Ельдаріон: Спадок Королів — покрокова фентезійна стратегія для браузера",
   "type": "module",
   "engines": {

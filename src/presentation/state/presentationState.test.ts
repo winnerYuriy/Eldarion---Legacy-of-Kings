@@ -1,0 +1,94 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { MAIN_MENU_IMAGE, MENU_HOTSPOTS, hotspotStyle } from '../screens/mainMenuLayout';
+import { DEFAULT_SETTINGS, clampVolume, sanitizeSettings } from './settings';
+import { MENU_WINDOWS, initialUiState, useUiStore } from './uiStore';
+
+describe('навігація між екранами (uiStore)', () => {
+  beforeEach(() => {
+    useUiStore.setState(initialUiState);
+  });
+
+  const state = () => useUiStore.getState();
+
+  it('починається з екрана завантаження', () => {
+    expect(state().screen).toBe('loading');
+    expect(state().openWindow).toBeNull();
+  });
+
+  it('завантаження → головне меню, повторний виклик нічого не ламає', () => {
+    state().finishLoading();
+    expect(state().screen).toBe('mainMenu');
+    state().startCampaign();
+    state().finishLoading();
+    expect(state().screen).toBe('game');
+  });
+
+  it('вікна відкриваються лише в головному меню', () => {
+    state().showWindow('settings');
+    expect(state().openWindow).toBeNull();
+
+    state().finishLoading();
+    for (const window of MENU_WINDOWS) {
+      state().showWindow(window);
+      expect(state().openWindow).toBe(window);
+      state().closeWindow();
+      expect(state().openWindow).toBeNull();
+    }
+  });
+
+  it('нова гра закриває вікно й відкриває екран кампанії; меню повертає назад', () => {
+    state().finishLoading();
+    state().showWindow('newGame');
+    state().startCampaign();
+    expect(state()).toMatchObject({ screen: 'game', openWindow: null });
+    state().returnToMenu();
+    expect(state()).toMatchObject({ screen: 'mainMenu', openWindow: null });
+  });
+
+  it('вихід показує екран прощання', () => {
+    state().finishLoading();
+    state().showWindow('exit');
+    state().exitGame();
+    expect(state()).toMatchObject({ screen: 'farewell', openWindow: null });
+  });
+});
+
+describe('налаштування', () => {
+  it('пошкоджені дані замінюються значеннями за замовчуванням по полях', () => {
+    expect(sanitizeSettings(null)).toEqual(DEFAULT_SETTINGS);
+    expect(sanitizeSettings('garbage')).toEqual(DEFAULT_SETTINGS);
+    expect(sanitizeSettings({ musicVolume: 30, effectsVolume: 'loud' })).toEqual({
+      musicVolume: 30,
+      effectsVolume: DEFAULT_SETTINGS.effectsVolume,
+    });
+    expect(sanitizeSettings({ musicVolume: 150, effectsVolume: -1 })).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('гучність обмежується діапазоном 0–100', () => {
+    expect(clampVolume(55.4)).toBe(55);
+    expect(clampVolume(-10)).toBe(0);
+    expect(clampVolume(140)).toBe(100);
+    expect(clampVolume(Number.NaN)).toBe(0);
+  });
+});
+
+describe('клікабельні зони меню', () => {
+  it('є для кожного вікна, у межах зображення й не перекриваються', () => {
+    expect(MENU_HOTSPOTS.map((spot) => spot.id)).toEqual([...MENU_WINDOWS]);
+    MENU_HOTSPOTS.forEach((spot, index) => {
+      expect(spot.x + spot.width).toBeLessThanOrEqual(MAIN_MENU_IMAGE.width);
+      expect(spot.y + spot.height).toBeLessThanOrEqual(MAIN_MENU_IMAGE.height);
+      const next = MENU_HOTSPOTS[index + 1];
+      if (next) expect(spot.y + spot.height).toBeLessThanOrEqual(next.y);
+    });
+  });
+
+  it('переводяться у відсотки від розміру зображення', () => {
+    expect(hotspotStyle({ id: 'exit', x: 672, y: 384, width: 134.4, height: 76.8 })).toEqual({
+      left: '50.0000%',
+      top: '50.0000%',
+      width: '10.0000%',
+      height: '10.0000%',
+    });
+  });
+});
