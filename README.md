@@ -1,0 +1,69 @@
+# Ельдаріон: Спадок Королів
+
+Однокористувацька покрокова фентезійна стратегія для браузера: відновлення фортеці, економіка поселення з розподілом робітників, будівництво замку у фіксовані слоти, покрокова глобальна карта та покрокові тактичні битви.
+
+> **Статус:** Етап 0 — каркас проєкту. Ігрові механіки ще не реалізовані. План розробки — [`docs/MVP_ROADMAP.md`](docs/MVP_ROADMAP.md).
+
+## Вимоги
+
+- Node.js **20.19+** (перевірено на 26.13)
+- npm 11+
+- Git
+
+## Швидкий старт
+
+```bash
+npm install
+npm run dev
+```
+
+Dev-сервер відкривається на `http://localhost:5173`.
+
+## Команди
+
+| Команда | Що робить |
+|---|---|
+| `npm run dev` | Dev-сервер Vite з гарячим перезавантаженням |
+| `npm run build` | Перевірка типів і production-збірка в `dist/` |
+| `npm run preview` | Локальний перегляд production-збірки |
+| `npm run typecheck` | Перевірка TypeScript (застосунок і конфігурації) |
+| `npm run lint` | ESLint, зокрема перевірка меж між шарами архітектури |
+| `npm run test` | Unit- та integration-тести (Vitest) |
+| `npm run test:watch` | Vitest у режимі спостереження |
+| `npm run test:e2e` | E2E-тести (Playwright, сам збирає й запускає preview) |
+| `npm run check` | lint + typecheck + test + build — повна перевірка перед комітом |
+
+Перед першим запуском E2E на новій машині встановіть браузер:
+
+```bash
+npx playwright install chromium
+```
+
+## Структура
+
+```text
+docs/                 документація гри (GDD, технічний дизайн, баланс, роадмап, сценарій)
+docs/reports/         звіти про завершення етапів
+src/app/              точка входу та корінь застосунку
+src/config/content/   словник текстів UI (strings.uk.ts)
+tests/integration/    integration-тести (Vitest)
+tests/e2e/            E2E-тести (Playwright)
+```
+
+Модулі `src/domain`, `src/application`, `src/infrastructure` і `src/presentation` додаються в міру реалізації етапів (`docs/TECHNICAL_DESIGN.md` §4). Порожні модулі «на майбутнє» не створюються.
+
+## Архітектурні правила, які перевіряє lint
+
+- `src/domain/**` не імпортує React, Zustand, а також Application, Infrastructure, Presentation чи App.
+- `src/domain/**` не використовує DOM-глобали (`window`, `document`, `indexedDB` тощо), `Math.random` і `Date.now`: логіка має бути детермінованою, випадковість береться із seeded RNG у стані.
+- `src/application/**` не імпортує React, Zustand, Infrastructure, Presentation чи App.
+- `any` заборонений (`@typescript-eslint/no-explicit-any`).
+
+Повний опис архітектури — [`docs/TECHNICAL_DESIGN.md`](docs/TECHNICAL_DESIGN.md).
+
+## Процес розробки
+
+- Кожен етап роадмапу виконується в окремій гілці (`stage-XX-назва`).
+- Етап завершується комітом і звітом `docs/reports/STAGE_XX.md` (формат — `docs/MVP_ROADMAP.md` §9).
+- Перед злиттям в `main` має проходити `npm run check` і `npm run test:e2e`.
+- Відкриті питання та рішення щодо дизайну — [`docs/OPEN_QUESTIONS.md`](docs/OPEN_QUESTIONS.md).
