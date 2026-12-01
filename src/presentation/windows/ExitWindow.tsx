@@ -1,4 +1,5 @@
 import { strings } from '../../config/content/strings.uk';
+import { tryCloseTab } from '../closeTab';
 import { useUiStore } from '../state/uiStore';
 import { Window } from '../ui/Window';
 
@@ -18,7 +19,7 @@ export function ExitWindow() {
           <button type="button" className="button" onClick={closeWindow}>
             {strings.common.cancel}
           </button>
-          <button type="button" className="button button--danger" onClick={exitGame}>
+          <button type="button" className="button button--danger" onClick={() => tryCloseTab(exitGame)}>
             {t.confirm}
           </button>
         </>

@@ -78,12 +78,13 @@ export function MainMenuScreen() {
               className="menu-hotspot"
               style={hotspotStyle(spot)}
               aria-label={strings.menu.items[spot.id]}
-              title={strings.menu.items[spot.id]}
               data-menu-item={spot.id}
               aria-haspopup="dialog"
               aria-expanded={openWindow === spot.id}
               onClick={() => showWindow(spot.id)}
-            />
+            >
+              {strings.menu.items[spot.id]}
+            </button>
           ))}
         </nav>
         <p className="menu-stage__version">

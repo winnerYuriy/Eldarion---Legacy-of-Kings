@@ -103,7 +103,9 @@ test.describe('запуск і головне меню', () => {
     await expect(page.getByRole('navigation', { name: 'Головне меню' })).toBeVisible();
   });
 
-  test('вихід: скасування лишає в меню, підтвердження показує прощання', async ({ page }) => {
+  test('вихід у вкладці з історією: скасування лишає в меню, підтвердження показує прощання', async ({ page }) => {
+    // Попередня сторінка в історії — браузер не дозволить закрити вкладку.
+    await page.goto('/?previous-page');
     await openMainMenu(page);
     await menuItem(page, 'Вихід').click();
     await page.getByRole('dialog').getByRole('button', { name: 'Скасувати' }).click();
@@ -114,6 +116,30 @@ test.describe('запуск і головне меню', () => {
     await expect(page.getByRole('heading', { name: 'Дякуємо за гру!' })).toBeVisible();
     await page.getByRole('button', { name: 'Повернутися до гри' }).click();
     await expect(page.getByRole('navigation', { name: 'Головне меню' })).toBeVisible();
+  });
+
+  test('вихід закриває вкладку, відкриту за посиланням у новій вкладці', async ({ page, context }) => {
+    await page.goto('/');
+    const [gameTab] = await Promise.all([
+      context.waitForEvent('page'),
+      page.evaluate(() => window.open('/', '_blank')),
+    ]);
+    await expect(gameTab.getByRole('progressbar')).toBeVisible();
+    await enterMenu(gameTab);
+
+    await menuItem(gameTab, 'Вихід').click();
+    await Promise.all([
+      gameTab.waitForEvent('close', { timeout: 5_000 }),
+      gameTab.getByRole('button', { name: 'Вийти', exact: true }).click(),
+    ]);
+    expect(gameTab.isClosed()).toBe(true);
+  });
+
+  test('кнопки меню показують українські назви поверх англійських написів', async ({ page }) => {
+    await openMainMenu(page);
+    for (const item of MENU_ITEMS) {
+      await expect(menuItem(page, item.label)).toHaveText(item.label);
+    }
   });
 
   test('налаштування гучності зберігаються після перезавантаження', async ({ page }) => {

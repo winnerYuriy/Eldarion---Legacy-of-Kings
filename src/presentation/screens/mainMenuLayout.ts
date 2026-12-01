@@ -5,7 +5,7 @@ export const MAIN_MENU_IMAGE = { width: 1344, height: 768 } as const;
 
 export interface MenuHotspot {
   readonly id: MenuWindow;
-  /** Прямокутник напису в пікселях зображення. */
+  /** Прямокутник кнопки в пікселях зображення. */
   readonly x: number;
   readonly y: number;
   readonly width: number;
@@ -13,16 +13,19 @@ export interface MenuHotspot {
 }
 
 /**
- * Клікабельні зони над написами, намальованими на зображенні меню.
- * Координати — у пікселях вихідного зображення, тож зони масштабуються разом із ним.
- * Щоб побачити зони, відкрийте гру з параметром `?hotspots`.
+ * Кнопки меню з українськими назвами поверх англійських написів, намальованих
+ * на зображенні. Кожна кнопка повністю накриває свій напис і розділову лінію під ним
+ * (англійський текст займає приблизно x 60–200). Ширина з запасом для довших
+ * українських слів («Налаштування»).
+ * Координати — у пікселях вихідного зображення, тож кнопки масштабуються разом із ним.
+ * Щоб побачити межі, відкрийте гру з параметром `?hotspots`.
  */
 export const MENU_HOTSPOTS: readonly MenuHotspot[] = [
-  { id: 'newGame', x: 48, y: 236, width: 162, height: 32 },
-  { id: 'continue', x: 48, y: 272, width: 162, height: 32 },
-  { id: 'settings', x: 48, y: 308, width: 162, height: 32 },
-  { id: 'extras', x: 48, y: 344, width: 162, height: 32 },
-  { id: 'exit', x: 48, y: 381, width: 162, height: 32 },
+  { id: 'newGame', x: 44, y: 236, width: 196, height: 31 },
+  { id: 'continue', x: 44, y: 272, width: 196, height: 31 },
+  { id: 'settings', x: 44, y: 308, width: 196, height: 31 },
+  { id: 'extras', x: 44, y: 344, width: 196, height: 31 },
+  { id: 'exit', x: 44, y: 381, width: 196, height: 31 },
 ];
 
 /** Переводить піксельний прямокутник у відсотки від розміру зображення. */
