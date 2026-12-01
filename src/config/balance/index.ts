@@ -4,6 +4,8 @@ import { buildings } from './buildings';
 import { economy, market, resources } from './economy';
 import { construction, settlementTiers, slotUnlock } from './settlementTiers';
 import { startingSettlement } from './startingSettlement';
+import { world, worldObjects } from './world';
+import { scenario01 } from '../content/scenario01';
 
 /**
  * Сирі балансні дані MVP. Перед використанням обов'язково проходять
@@ -20,4 +22,7 @@ export const gameConfigInput = {
   equipment,
   units,
   startingSettlement,
+  world,
+  worldObjects,
+  scenario: scenario01,
 } satisfies GameConfigInput;

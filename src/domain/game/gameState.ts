@@ -1,8 +1,13 @@
 import { z } from 'zod';
+import { armySchema, type Army } from '../army/army';
+import type { UnitStack } from '../army/unitStack';
+import { buildWorld, guardArmyId } from '../campaign/scenario';
 import type { GameConfig } from '../config/gameConfig';
+import { heroNameSchema, heroSchema, type Hero } from '../hero/hero';
 import { createInitialSettlement } from '../settlement/initialSettlement';
 import { settlementSchema, type Settlement } from '../settlement/settlement';
 import { idSchema, nonNegativeIntSchema, positiveIntSchema, type Id } from '../shared/schema';
+import { worldStateSchema } from '../world/world';
 
 /** Поточна версія формату стану (TECHNICAL_DESIGN.md §12). */
 export const GAME_STATE_SCHEMA_VERSION = 1;
@@ -10,14 +15,16 @@ export const GAME_STATE_SCHEMA_VERSION = 1;
 /**
  * Глобальний стан гри (TECHNICAL_DESIGN.md §6).
  *
- * Поля додаються поетапно: світ, герой, армії, кампанія, RNG і битва
- * з'являться на Етапах 4–7; до Етапу 8 (збереження) формат може змінюватися
- * без міграцій.
+ * Поля додаються поетапно: кампанія, RNG і битва з'являться на Етапах 6–7;
+ * до Етапу 8 (збереження) формат може змінюватися без міграцій.
  */
 export const gameStateSchema = z.object({
   schemaVersion: z.literal(GAME_STATE_SCHEMA_VERSION),
   turn: positiveIntSchema,
   activePlayerId: idSchema,
+  world: worldStateSchema,
+  heroes: z.array(heroSchema),
+  armies: z.array(armySchema),
   settlements: z.array(settlementSchema),
   /** Хід, для якого вже виконано економічну фазу; захищає від повторного нарахування (§8). */
   lastEconomyTurn: nonNegativeIntSchema,
@@ -26,12 +33,74 @@ export const gameStateSchema = z.object({
 });
 export type GameState = z.infer<typeof gameStateSchema>;
 
-export function createInitialGameState(config: GameConfig): GameState {
+export interface NewGameOptions {
+  /** Ім'я героя з вікна «Нова гра»; за замовчуванням — зі сценарію. */
+  readonly heroName?: string;
+}
+
+function stacksFrom(specs: readonly { unitTypeId: Id; count: number }[], prefix: string, morale: number): UnitStack[] {
+  return specs.map((spec, index) => ({
+    id: `${prefix}-stack-${index + 1}`,
+    unitTypeId: spec.unitTypeId,
+    count: spec.count,
+    morale,
+  }));
+}
+
+/** Запас руху армії на хід: база + бонус «Логістики» героя (GAME_BALANCE.md §11, §13). */
+export function movementAllowance(army: Army, heroes: readonly Hero[], config: GameConfig): number {
+  if (army.stationary) return 0;
+  const hero = army.heroId === null ? undefined : heroes.find((h) => h.id === army.heroId);
+  return config.world.baseMovement + (hero?.skills.includes('logistics') ? config.world.logisticsBonus : 0);
+}
+
+export function createInitialGameState(config: GameConfig, options: NewGameOptions = {}): GameState {
+  const scenario = config.scenario;
   const settlement = createInitialSettlement(config);
+  const parsedName = heroNameSchema.safeParse(options.heroName ?? scenario.hero.defaultName);
+  const hero: Hero = {
+    id: scenario.hero.id,
+    ownerId: scenario.playerId,
+    name: parsedName.success ? parsedName.data : scenario.hero.defaultName,
+    skills: [...scenario.hero.skills],
+    armyId: scenario.playerArmy.id,
+    recoveryTurnsRemaining: 0,
+  };
+
+  const playerArmy: Army = {
+    id: scenario.playerArmy.id,
+    ownerId: scenario.playerId,
+    position: { ...settlement.position },
+    heroId: hero.id,
+    unitStacks: stacksFrom(scenario.playerArmy.stacks, scenario.playerArmy.id, scenario.startingMorale),
+    movementRemaining: 0,
+    stationary: false,
+  };
+  playerArmy.movementRemaining = movementAllowance(playerArmy, [hero], config);
+
+  const guards: Army[] = scenario.objects.flatMap((object) =>
+    object.guard
+      ? [
+          {
+            id: guardArmyId(object.id),
+            ownerId: object.guard.ownerId,
+            position: { ...object.position },
+            heroId: null,
+            unitStacks: stacksFrom(object.guard.stacks, guardArmyId(object.id), scenario.startingMorale),
+            movementRemaining: 0,
+            stationary: true,
+          },
+        ]
+      : [],
+  );
+
   return {
     schemaVersion: GAME_STATE_SCHEMA_VERSION,
     turn: 1,
-    activePlayerId: settlement.ownerId,
+    activePlayerId: scenario.playerId,
+    world: buildWorld(scenario),
+    heroes: [hero],
+    armies: [playerArmy, ...guards],
     settlements: [settlement],
     lastEconomyTurn: 0,
     nextId: 1,
@@ -40,6 +109,19 @@ export function createInitialGameState(config: GameConfig): GameState {
 
 export function findSettlement(state: GameState, settlementId: Id): Settlement | undefined {
   return state.settlements.find((settlement) => settlement.id === settlementId);
+}
+
+export function findArmy(state: GameState, armyId: Id): Army | undefined {
+  return state.armies.find((army) => army.id === armyId);
+}
+
+export function findHero(state: GameState, heroId: Id): Hero | undefined {
+  return state.heroes.find((hero) => hero.id === heroId);
+}
+
+/** Головне поселення гравця — перше з тих, що йому належать; туди йде дохід об'єктів. */
+export function mainSettlementOf(state: GameState, ownerId: Id): Settlement | undefined {
+  return state.settlements.find((settlement) => settlement.ownerId === ownerId);
 }
 
 export function replaceSettlement(state: GameState, settlement: Settlement): GameState {

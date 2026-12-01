@@ -12,8 +12,37 @@ describe('resolveEconomyPhase', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.state.lastEconomyTurn).toBe(1);
-    expect(result.value.state.settlements[0]?.resources.gold).toBe(545);
-    expect(result.value.reports['fort_ashford']?.populationGrowth).toBe(2);
+    // Ратуша 45 × 1.10 «Управління» = 49; утримання 8 ополченців героя — 2 золота й 4 їжі.
+    expect(result.value.state.settlements[0]?.resources).toMatchObject({ gold: 547, food: 188 });
+    const report = result.value.reports['fort_ashford'];
+    expect(report?.gold).toEqual({ income: 49, upkeepDue: 2, upkeepPaid: 2 });
+    expect(report?.food).toMatchObject({ civilianDemand: 8, armyDemand: 4 });
+    expect(report?.populationGrowth).toBe(2);
+  });
+
+  it('захоплене джерело дає дохід у головне поселення власника', () => {
+    const state = createInitialGameState(config);
+    const captured = {
+      ...state,
+      world: {
+        ...state.world,
+        objects: state.world.objects.map((o) => (o.id === 'stone_outcrop' ? { ...o, ownerId: 'player' } : o)),
+      },
+    };
+    const result = resolveEconomyPhase(captured, config);
+    expect(result.ok && result.value.reports['fort_ashford']?.log).toContainEqual({
+      resource: 'stone',
+      amount: 2,
+      reason: 'objectIncome',
+      sourceId: 'stone_outcrop',
+    });
+    // 60 + 5 (каменоломня) + 2 (джерело)
+    expect(result.ok && result.value.state.settlements[0]?.resources.stone).toBe(67);
+  });
+
+  it('об\'єкти розбійників не дають доходу гравцю', () => {
+    const result = resolveEconomyPhase(createInitialGameState(config), config);
+    expect(result.ok && result.value.reports['fort_ashford']?.log.some((e) => e.reason === 'objectIncome')).toBe(false);
   });
 
   it('повторний виклик у тому ж ході нічого не нараховує (TECHNICAL_DESIGN.md §8)', () => {

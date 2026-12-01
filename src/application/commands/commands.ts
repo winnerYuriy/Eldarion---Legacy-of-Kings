@@ -10,20 +10,22 @@ import { tradeResource } from '../../domain/economy/market';
 import { resourceTypeSchema } from '../../domain/economy/resources';
 import {
   allocateId,
+  findArmy,
   findSettlement,
   replaceSettlement,
   type GameState,
 } from '../../domain/game/gameState';
+import { moveArmy } from '../../domain/world/movement';
 import { assignWorkersToBuilding, unassignWorkersFromBuilding } from '../../domain/settlement/operations';
 import type { Settlement } from '../../domain/settlement/settlement';
 import { domainError } from '../../domain/shared/errors';
 import { fail, ok, type Result } from '../../domain/shared/result';
-import { idSchema, positiveIntSchema } from '../../domain/shared/schema';
+import { idSchema, nonNegativeIntSchema, positiveIntSchema } from '../../domain/shared/schema';
 
 const settlementCommand = { settlementId: idSchema };
 
-/** Команди гравця (TECHNICAL_DESIGN.md §7). Перелік розширюється поетапно. */
-export const commandSchema = z.discriminatedUnion('type', [
+/** Команди поселення: виконуються над конкретним поселенням гравця. */
+const settlementCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('AssignWorker'), ...settlementCommand, buildingId: idSchema, count: positiveIntSchema }),
   z.object({ type: z.literal('UnassignWorker'), ...settlementCommand, buildingId: idSchema, count: positiveIntSchema }),
   z.object({ type: z.literal('StartConstruction'), ...settlementCommand, slotId: idSchema, definitionId: idSchema }),
@@ -38,6 +40,18 @@ export const commandSchema = z.discriminatedUnion('type', [
     quantity: positiveIntSchema,
   }),
 ]);
+type SettlementCommand = z.infer<typeof settlementCommandSchema>;
+
+/** Команди глобальної карти (TECHNICAL_DESIGN.md §7). */
+const moveArmyCommandSchema = z.object({
+  type: z.literal('MoveArmy'),
+  armyId: idSchema,
+  x: nonNegativeIntSchema,
+  y: nonNegativeIntSchema,
+});
+
+/** Команди гравця (TECHNICAL_DESIGN.md §7). Перелік розширюється поетапно. */
+export const commandSchema = z.union([settlementCommandSchema, moveArmyCommandSchema]);
 export type Command = z.infer<typeof commandSchema>;
 
 /** Префікс ID нових споруд; стартові мають вигляд `building-N`, тож колізій немає. */
@@ -55,7 +69,12 @@ function playerSettlement(state: GameState, settlementId: string): Result<Settle
   return ok(settlement);
 }
 
-function applyToSettlement(state: GameState, command: Command, settlement: Settlement, config: GameConfig): Result<GameState> {
+function applyToSettlement(
+  state: GameState,
+  command: SettlementCommand,
+  settlement: Settlement,
+  config: GameConfig,
+): Result<GameState> {
   const withSettlement = (result: Result<Settlement>, base: GameState = state): Result<GameState> =>
     result.ok ? ok(replaceSettlement(base, result.value)) : result;
 
@@ -100,6 +119,16 @@ export function executeCommand(state: GameState, input: unknown, config: GameCon
     );
   }
   const command = parsed.data;
+
+  if (command.type === 'MoveArmy') {
+    const army = findArmy(state, command.armyId);
+    if (!army) return fail(domainError('ARMY_NOT_FOUND', { armyId: command.armyId }));
+    if (army.ownerId !== state.activePlayerId) {
+      return fail(domainError('NOT_OWNER', { armyId: army.id, playerId: state.activePlayerId }));
+    }
+    const moved = moveArmy(state, army.id, { x: command.x, y: command.y }, config);
+    return moved.ok ? ok(moved.value.state) : moved;
+  }
 
   const target = playerSettlement(state, command.settlementId);
   if (!target.ok) return target;

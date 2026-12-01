@@ -37,6 +37,14 @@ export type DomainErrorCode =
   | 'STORAGE_FULL'
   // Армія
   | 'UNIT_DEFINITION_NOT_FOUND'
+  // Глобальна карта
+  | 'ARMY_NOT_FOUND'
+  | 'ARMY_STATIONARY'
+  | 'OUT_OF_BOUNDS'
+  | 'ALREADY_THERE'
+  | 'TERRAIN_IMPASSABLE'
+  | 'NOT_ENOUGH_MOVEMENT'
+  | 'BATTLE_REQUIRED'
   // Стан гри та команди
   | 'INVALID_COMMAND'
   | 'SETTLEMENT_NOT_FOUND'

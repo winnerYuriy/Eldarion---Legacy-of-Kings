@@ -1,6 +1,7 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import { createGameSession, type GameSession, type GameSessionSnapshot } from '../../application/session/gameSession';
 import type { GameConfig } from '../../domain/config/gameConfig';
+import { createInitialGameState, type NewGameOptions } from '../../domain/game/gameState';
 
 /**
  * Зв'язок Presentation з ігровою сесією Application Layer.
@@ -24,9 +25,9 @@ function subscribeToSession(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-/** Починає нову кампанію з чистого стартового стану. */
-export function startNewGameSession(config: GameConfig): GameSession {
-  current = createGameSession(config);
+/** Починає нову кампанію з чистого стартового стану (з іменем героя з вікна «Нова гра»). */
+export function startNewGameSession(config: GameConfig, options: NewGameOptions = {}): GameSession {
+  current = createGameSession(config, createInitialGameState(config, options));
   listeners.forEach((listener) => listener());
   return current;
 }

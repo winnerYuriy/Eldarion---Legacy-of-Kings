@@ -7,6 +7,7 @@ async function startCampaign(page: Page) {
   await menuItem(page, 'Нова гра').click();
   await page.getByRole('button', { name: 'Почати кампанію' }).click();
   await expect(page.getByRole('heading', { name: 'Кампанія «Вигнанець»' })).toBeVisible();
+  await page.getByRole('tab', { name: /Поселення/ }).click();
 }
 
 const slot = (page: Page, id: string) => page.locator(`[data-slot=${id}]`);
@@ -121,6 +122,7 @@ test.describe('екран поселення (Етап 3)', () => {
     await menuItem(page, 'Нова гра').click();
     await page.getByRole('button', { name: 'Почати кампанію' }).click();
     await expect(page.getByText('Хід 1')).toBeVisible();
+    await page.getByRole('tab', { name: /Поселення/ }).click();
     await expect(resource(page, 'gold')).toHaveText('500');
   });
 });

@@ -1166,6 +1166,133 @@ kbd {
   }
 }
 
+/* ---------- Вкладки кампанії ---------- */
+.view-tabs {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border: 1px solid var(--c-border-soft);
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 0.35);
+}
+
+.view-tabs__tab {
+  padding: 0.4rem 0.85rem;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--c-text-muted);
+  font-family: var(--font-display);
+  cursor: pointer;
+}
+
+.view-tabs__tab:hover {
+  color: var(--c-text);
+}
+
+.view-tabs__tab[aria-selected='true'] {
+  background: linear-gradient(180deg, #8a6a2e, #5c4419);
+  color: #fff4dc;
+}
+
+/* ---------- Карта ---------- */
+.map-layout {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 21rem);
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+}
+
+.map-canvas-wrap {
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--c-border-soft);
+  border-radius: var(--radius);
+  background: #0f0c09;
+}
+
+.map-canvas {
+  display: block;
+  cursor: pointer;
+}
+
+.map-side {
+  overflow-y: auto;
+}
+
+.hero-card__name {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  color: var(--c-gold-bright);
+}
+
+.movement-bar {
+  height: 6px;
+  margin-bottom: 0.5rem;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.5);
+  overflow: hidden;
+}
+
+.movement-bar__fill {
+  height: 100%;
+  background: linear-gradient(90deg, #8a6a2e, var(--c-gold-bright));
+}
+
+.army-list,
+.skill-list {
+  margin: 0 0 0.5rem;
+  padding-left: 1.1rem;
+  font-size: 0.9rem;
+}
+
+.cell-info__object {
+  font-family: var(--font-display);
+  color: var(--c-gold-bright);
+}
+
+.cell-info__action {
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  color: #f0d79a;
+}
+
+@media (max-width: 900px) {
+  .map-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(18rem, 1fr) auto;
+  }
+}
+
+/* ---------- Поле імені героя ---------- */
+.hero-name {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.text-input {
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  background: #1c1610;
+  color: var(--c-text);
+  font-family: var(--font-display);
+  font-size: 1rem;
+  user-select: text;
+}
+
+.text-input--invalid {
+  border-color: #c8604c;
+}
+
+.hero-name .note {
+  margin: 0;
+}
+
 /* ---------- Адаптація ---------- */
 @media (max-width: 640px) {
   .mission-card { grid-template-columns: 1fr; }

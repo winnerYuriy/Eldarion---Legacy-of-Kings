@@ -7,12 +7,19 @@ import {
   slotUnlockSchema,
   type SettlementTier,
 } from '../construction/settlementTier';
+import { ROAD_SYMBOL, TERRAIN_LEGEND, scenarioSchema } from '../campaign/scenario';
 import { constructionRulesSchema } from '../construction/constructionRules';
 import { economyRulesSchema } from '../economy/economyRules';
 import { marketRulesSchema } from '../economy/marketRules';
 import { resourceDefinitionSchema } from '../economy/resourceDefinition';
 import { RESOURCE_TYPES, resourceStockSchema } from '../economy/resources';
 import { domainError, type DomainError } from '../shared/errors';
+import {
+  TERRAIN_TYPES,
+  worldObjectDefinitionSchema,
+  worldRulesSchema,
+  type WorldObjectDefinition,
+} from '../world/world';
 import { fail, fromErrors, type Result } from '../shared/result';
 import {
   gridPositionSchema,
@@ -55,6 +62,9 @@ export const gameConfigSchema = z.object({
   equipment: z.array(equipmentDefinitionSchema),
   units: z.array(unitDefinitionSchema),
   startingSettlement: startingSettlementSchema,
+  world: worldRulesSchema,
+  worldObjects: z.array(worldObjectDefinitionSchema),
+  scenario: scenarioSchema,
 });
 export type GameConfig = z.infer<typeof gameConfigSchema>;
 /** Сирі дані конфігурації до валідації (для `satisfies` у файлах конфігурацій). */
@@ -73,6 +83,10 @@ export function findEquipmentDefinition(
   id: Id,
 ): EquipmentDefinition | undefined {
   return config.equipment.find((definition) => definition.id === id);
+}
+
+export function findWorldObjectDefinition(config: GameConfig, id: Id): WorldObjectDefinition | undefined {
+  return config.worldObjects.find((definition) => definition.id === id);
 }
 
 export function findUnitDefinition(config: GameConfig, id: Id): UnitDefinition | undefined {
@@ -108,6 +122,8 @@ function checkUniqueness(config: GameConfig): DomainError[] {
     ...duplicateIds('settlementTiers', config.settlementTiers.map((t) => t.tier)),
     ...duplicateIds('equipment', config.equipment.map((e) => e.id)),
     ...duplicateIds('units', config.units.map((u) => u.id)),
+    ...duplicateIds('worldObjects', config.worldObjects.map((o) => o.id)),
+    ...duplicateIds('scenario.objects', config.scenario.objects.map((o) => o.id)),
   ];
 }
 
@@ -215,6 +231,60 @@ function checkConstructionAndMarket(config: GameConfig): DomainError[] {
   return errors;
 }
 
+function checkScenario(config: GameConfig): DomainError[] {
+  const errors: DomainError[] = [];
+  const { map } = config.scenario;
+  const rowsOk = (rows: readonly string[]) => rows.length === map.height && rows.every((r) => r.length === map.width);
+  if (!rowsOk(map.terrainRows)) errors.push(ruleViolation('terrain rows match map size'));
+  if (!rowsOk(map.roadRows)) errors.push(ruleViolation('road rows match map size'));
+  const legend = new Set(Object.keys(TERRAIN_LEGEND));
+  map.terrainRows.forEach((row, y) => {
+    [...row].forEach((symbol, x) => {
+      if (!legend.has(symbol)) errors.push(ruleViolation('known terrain symbol', { x, y, symbol }));
+    });
+  });
+  map.roadRows.forEach((row, y) => {
+    [...row].forEach((symbol, x) => {
+      if (symbol !== ROAD_SYMBOL && symbol !== '.') errors.push(ruleViolation('known road symbol', { x, y, symbol }));
+    });
+  });
+  for (const terrain of TERRAIN_TYPES) {
+    if (!(terrain in config.world.terrainCosts)) errors.push(ruleViolation('terrain has movement cost', { terrain }));
+  }
+
+  const passable = (x: number, y: number) => {
+    const terrain = TERRAIN_LEGEND[map.terrainRows[y]?.[x] ?? ''];
+    return terrain !== undefined && config.world.terrainCosts[terrain] !== null;
+  };
+  const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < map.width && y < map.height;
+  const unitIds = new Set(config.units.map((u) => u.id));
+  const occupied = new Set<string>();
+  const checkPlace = (what: string, x: number, y: number) => {
+    if (!inside(x, y) || !passable(x, y)) errors.push(ruleViolation('placed on a passable cell inside the map', { what, x, y }));
+    const key = x + ',' + y;
+    if (occupied.has(key)) errors.push(ruleViolation('one object per cell', { what, x, y }));
+    occupied.add(key);
+  };
+
+  const start = config.startingSettlement.position;
+  checkPlace('startingSettlement', start.x, start.y);
+  for (const object of config.scenario.objects) {
+    checkPlace(object.id, object.position.x, object.position.y);
+    const definition = findWorldObjectDefinition(config, object.definitionId);
+    if (!definition) errors.push(brokenReference('scenario.objects.' + object.id, 'definitionId', 'worldObjects', object.definitionId));
+    for (const stack of object.guard?.stacks ?? []) {
+      if (!unitIds.has(stack.unitTypeId)) errors.push(brokenReference('scenario.objects.' + object.id, 'guard.unitTypeId', 'units', stack.unitTypeId));
+    }
+  }
+  for (const stack of config.scenario.playerArmy.stacks) {
+    if (!unitIds.has(stack.unitTypeId)) errors.push(brokenReference('scenario.playerArmy', 'unitTypeId', 'units', stack.unitTypeId));
+  }
+  if (config.scenario.playerId !== config.startingSettlement.ownerId) {
+    errors.push(ruleViolation('scenario player owns the starting settlement'));
+  }
+  return errors;
+}
+
 function checkStartingSettlement(config: GameConfig): DomainError[] {
   const errors: DomainError[] = [];
   const start = config.startingSettlement;
@@ -297,6 +367,7 @@ export function validateGameConfig(raw: unknown): Result<GameConfig> {
     ...checkReferences(config),
     ...checkBuildings(config),
     ...checkConstructionAndMarket(config),
+    ...checkScenario(config),
     ...checkStartingSettlement(config),
   ]);
 }

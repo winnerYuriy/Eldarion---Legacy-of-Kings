@@ -13,6 +13,7 @@ import type { ResourceBundle, ResourceStock, ResourceType } from './resources';
 /** Причина зміни запасу (TECHNICAL_DESIGN.md §9: кожна зміна має причину). */
 export type ResourceChangeReason =
   | 'production'
+  | 'objectIncome'
   | 'goldIncome'
   | 'storageOverflow'
   | 'civilianFood'
@@ -32,11 +33,13 @@ export interface ResourceChange {
 export interface EconomyContext {
   /** Усі загони гравця, що утримуються цим поселенням (Етап 5). */
   readonly armyStacks: readonly UnitStack[];
-  /** Герой має навичку «Управління» (GAME_BALANCE.md §13; Етап 4). */
+  /** Герой має навичку «Управління» (GAME_BALANCE.md §13). */
   readonly hasManagementSkill: boolean;
+  /** Дохід захоплених об'єктів карти, що зараховується в це поселення (§12). */
+  readonly objectIncomes: readonly { readonly objectId: Id; readonly resource: ResourceType; readonly amount: number }[];
 }
 
-export const NO_ARMY_CONTEXT: EconomyContext = { armyStacks: [], hasManagementSkill: false };
+export const NO_ARMY_CONTEXT: EconomyContext = { armyStacks: [], hasManagementSkill: false, objectIncomes: [] };
 
 export interface EconomyReport {
   readonly log: readonly ResourceChange[];
@@ -123,6 +126,7 @@ function townHallIncome(settlement: Settlement, config: GameConfig, context: Eco
  *     Їжу виробляють лише звільнені будівлі (перевіряє validateGameConfig),
  *     тож дефіцит визначається до решти виробництва без циклічної залежності.
  *  3. Решта виробництва; під час дефіциту — ×0.75 з округленням вниз для кожної будівлі.
+ *  3a. Дохід захоплених об'єктів (це не будівлі — штраф дефіциту не діє).
  *  4. Дохід ратуші (податки; штраф дефіциту не застосовується).
  *  5. Споживання їжі: спершу цивільні, потім армія. За нестачі запас стає 0.
  *  6. Грошове утримання армії. За нестачі запас стає 0 (I-17).
@@ -162,6 +166,11 @@ export function resolveSettlementEconomy(
       ? applyDeficitPenalty(production.amount, rules.foodDeficitProductionMultiplier)
       : production.amount;
     ledger.credit(production.resource, amount, 'production', production.buildingId);
+  }
+
+  // 3a. Дохід захоплених об'єктів.
+  for (const income of context.objectIncomes) {
+    ledger.credit(income.resource, income.amount, 'objectIncome', income.objectId);
   }
 
   // 4. Дохід ратуші.

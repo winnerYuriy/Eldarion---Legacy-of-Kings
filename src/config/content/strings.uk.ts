@@ -68,6 +68,8 @@ export const strings = {
     difficultyLabel: 'Складність',
     difficultyNormal: 'Нормальна',
     start: 'Почати кампанію',
+    heroNameLabel: "Ім'я героя",
+    heroNameHint: "Літери, пробіли, апостроф або дефіс — до 24 символів.",
   },
 
   continueGame: {
@@ -154,6 +156,60 @@ export const strings = {
     market: { name: 'Ринок', icon: '⚖️', description: 'Купівля й продаж ресурсів за золото.' },
   } as Record<string, { name: string; icon: string; description: string }>,
 
+  campaign: {
+    mapTab: 'Карта',
+    settlementTab: 'Поселення',
+    viewsLabel: 'Вигляд',
+  },
+
+  map: {
+    canvasLabel: 'Глобальна карта: клацніть на підсвічену клітину, щоб перемістити армію героя',
+    heroTitle: 'Герой',
+    movement: 'Запас руху',
+    army: 'Армія',
+    morale: 'мораль',
+    skillsTitle: 'Навички',
+    skills: { tactics: 'Тактика', logistics: 'Логістика', management: 'Управління' } as Record<string, string>,
+    skillHints: {
+      tactics: '+10% шкоди загонів',
+      logistics: '+1 очко руху',
+      management: '+10% золота ратуші',
+    } as Record<string, string>,
+    cellTitle: 'Клітина',
+    cellHint: 'Наведіть курсор на клітину карти.',
+    moveCost: 'Вартість руху',
+    impassable: 'Непрохідно',
+    road: 'дорога',
+    clickToMove: 'Клацніть, щоб піти сюди',
+    tooFar: 'Не вистачає очок руху цього ходу',
+    battleRequired: "Тут ворожа армія — бій з'явиться на Етапі 6",
+    owner: { player: 'ваш', enemy: 'розбійники', neutral: 'нічий' } as Record<string, string>,
+    guard: 'Охорона',
+    guardUnknown: 'невідома',
+    income: 'Дохід',
+    perTurn: 'за хід',
+    captured: 'Захоплено',
+    terrain: {
+      plain: 'Рівнина', forest: 'Ліс', hill: 'Пагорби', swamp: 'Болото',
+      mountain: 'Гори', water: 'Річка', ford: 'Брід', bridge: 'Міст',
+    } as Record<string, string>,
+    objects: {
+      stone_outcrop: "Кам'яне джерело",
+      lumber_camp: 'Лісовий табір',
+      iron_mine: 'Залізна шахта',
+      bandit_lair: 'Лігво розбійників',
+    } as Record<string, string>,
+  },
+
+  units: {
+    militia: 'Ополченці',
+    spearman: 'Списоносці',
+    archer: 'Лучники',
+    swordsman: 'Мечники',
+    crossbowman: 'Арбалетники',
+    shieldbearer: 'Щитоносці',
+  } as Record<string, string>,
+
   settlement: {
     tier: 'Рівень',
     tierNames: { 1: 'Прикордонне поселення', 2: 'Укріплене містечко', 3: 'Замок', 4: 'Королівська цитадель' } as Record<
@@ -228,6 +284,12 @@ export const strings = {
     MARKET_LIMIT_EXCEEDED: 'Ліміт ринку на цей хід вичерпано',
     STORAGE_FULL: 'Не вміститься на склад',
     RESOURCE_NOT_TRADABLE: 'Цим ресурсом не торгують',
+    NOT_ENOUGH_MOVEMENT: 'Не вистачає очок руху',
+    TERRAIN_IMPASSABLE: 'Сюди не пройти',
+    BATTLE_REQUIRED: "Тут ворожа армія — бій з'явиться на Етапі 6",
+    ALREADY_THERE: 'Армія вже тут',
+    OUT_OF_BOUNDS: 'За межами карти',
+    ARMY_STATIONARY: 'Ця армія не рухається',
     unknown: 'Дію не виконано',
   } as Record<string, string>,
 } as const;

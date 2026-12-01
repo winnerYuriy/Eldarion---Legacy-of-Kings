@@ -121,7 +121,7 @@ export function MarketPanel({
   );
 }
 
-type CompletedTask = NonNullable<TurnReport['settlements'][string]>['completedConstruction'][number];
+export type CompletedTask = NonNullable<TurnReport['settlements'][string]>['completedConstruction'][number];
 
 export function TurnReportPanel({
   report,

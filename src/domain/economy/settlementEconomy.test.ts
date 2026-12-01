@@ -16,7 +16,7 @@ import {
 const config = testConfig();
 
 const militia = (count: number): UnitStack => ({ id: `militia-${count}`, unitTypeId: 'militia', count, morale: 70 });
-const army = (...stacks: UnitStack[]): EconomyContext => ({ armyStacks: stacks, hasManagementSkill: false });
+const army = (...stacks: UnitStack[]): EconomyContext => ({ armyStacks: stacks, hasManagementSkill: false, objectIncomes: [] });
 
 function resolve(settlement: Settlement, context?: EconomyContext): EconomyOutcome {
   const result = resolveSettlementEconomy(deepFreeze(settlement), config, context);
@@ -186,7 +186,21 @@ describe('приріст населення та житло (GAME_BALANCE.md §3
 
 describe('навичка героя «Управління» (GAME_BALANCE.md §13)', () => {
   it('дохід ×1.10 з округленням вниз: 45 → 49', () => {
-    const { report } = resolve(settlementWith(config), { armyStacks: [], hasManagementSkill: true });
+    const { report } = resolve(settlementWith(config), { armyStacks: [], hasManagementSkill: true, objectIncomes: [] });
     expect(report.gold.income).toBe(49);
+  });
+});
+
+describe('дохід захоплених обʼєктів (GAME_BALANCE.md §12)', () => {
+  it('зараховується з причиною objectIncome, без штрафу дефіциту, у межах складу', () => {
+    const hungry = withResources(withWorkers(settlementWith(config), { 'building-3': 5, 'building-4': 5 }, 40), { food: 0 });
+    const { report, settlement } = resolve(hungry, {
+      armyStacks: [],
+      hasManagementSkill: false,
+      objectIncomes: [{ objectId: 'iron_mine', resource: 'iron', amount: 2 }],
+    });
+    expect(report.foodDeficit).toBe(true);
+    expect(report.log).toContainEqual({ resource: 'iron', amount: 2, reason: 'objectIncome', sourceId: 'iron_mine' });
+    expect(settlement.resources.iron).toBe(37);
   });
 });

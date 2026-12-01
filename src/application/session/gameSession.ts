@@ -23,7 +23,10 @@ export interface GameSession {
   readonly config: GameConfig;
 }
 
-export function createGameSession(config: GameConfig, initialState: GameState = createInitialGameState(config)): GameSession {
+export function createGameSession(
+  config: GameConfig,
+  initialState: GameState = createInitialGameState(config),
+): GameSession {
   let snapshot: GameSessionSnapshot = { state: initialState, lastReport: null };
   const listeners = new Set<() => void>();
   const publish = (next: GameSessionSnapshot) => {

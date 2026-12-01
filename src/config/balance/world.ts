@@ -1,0 +1,26 @@
+import type { GameConfigInput } from '../../domain/config/gameConfig';
+
+/** Рух глобальною картою (GAME_BALANCE.md §11, §13). */
+export const world = {
+  baseMovement: 5,
+  roadCost: 1,
+  logisticsBonus: 1,
+  terrainCosts: {
+    plain: 1,
+    forest: 2,
+    hill: 2,
+    swamp: 3,
+    ford: 1,
+    bridge: 1,
+    mountain: null,
+    water: null,
+  },
+} satisfies GameConfigInput['world'];
+
+/** Типи об'єктів карти (GAME_BALANCE.md §12): джерела дають 2 одиниці ресурсу за хід. */
+export const worldObjects = [
+  { id: 'site_stone', kind: 'resourceSite', income: { resource: 'stone', amount: 2 } },
+  { id: 'site_wood', kind: 'resourceSite', income: { resource: 'wood', amount: 2 } },
+  { id: 'site_iron', kind: 'resourceSite', income: { resource: 'iron', amount: 2 } },
+  { id: 'bandit_camp', kind: 'banditCamp' },
+] satisfies GameConfigInput['worldObjects'];

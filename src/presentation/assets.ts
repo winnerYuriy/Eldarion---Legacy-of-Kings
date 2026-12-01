@@ -8,6 +8,33 @@ export const IMAGES = {
 
 export type ImageId = keyof typeof IMAGES;
 
+/**
+ * Спрайти глобальної карти (docs/ART_INVENTORY.md §3.1). Ключі об'єктів збігаються
+ * з ID визначень у конфігурації; завантажуються, коли гравець відкриває кампанію.
+ */
+export const MAP_SPRITE_IDS = [
+  'settlement_player',
+  'bandit_camp',
+  'site_iron',
+  'site_stone',
+  'site_wood',
+  'pine_1',
+  'pine_2',
+  'oak_1',
+  'oak_2',
+  'bush',
+  'hill',
+  'mountain_big',
+  'mountain_small',
+  'mountain_twin',
+  'reeds',
+] as const;
+export type MapSpriteId = (typeof MAP_SPRITE_IDS)[number];
+
+export function mapSpriteUrl(id: MapSpriteId): string {
+  return `${base}assets/images/map/${id}.png`;
+}
+
 /** Вступний ролик (H.264 + AAC, ~6.6 с). Стрімиться під час показу, а не завантажується заздалегідь. */
 export const INTRO_VIDEO = `${base}assets/video/intro.mp4`;
 
