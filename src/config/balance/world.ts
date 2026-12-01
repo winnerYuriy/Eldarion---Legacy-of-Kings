@@ -5,6 +5,9 @@ export const world = {
   baseMovement: 5,
   roadCost: 1,
   logisticsBonus: 1,
+  // Приблизний розмір чужих армій (I-23): лісовий табір (6) — невеликий загін,
+  // шахта (12) — загін, лігво (26) — велике військо.
+  armySizeThresholds: { small: 8, medium: 20 },
   terrainCosts: {
     plain: 1,
     forest: 2,

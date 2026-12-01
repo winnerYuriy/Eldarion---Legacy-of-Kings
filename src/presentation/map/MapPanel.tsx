@@ -176,7 +176,7 @@ function CellInfo({ view, cell, reachableCost }: { view: WorldView; cell: GridPo
           )}
           {object.guarded && (
             <p className="note">
-              {t.guard}: {t.guardUnknown}
+              {t.guard}: {object.guardEstimate ? t.guardSizes[object.guardEstimate] : t.guardUnknown}
             </p>
           )}
         </>

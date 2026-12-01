@@ -53,10 +53,38 @@ describe('глобальна карта через сесію гри (MVP_ROADMA
     expect(session.getSnapshot().state.armies.find((a) => a.id === ARMY)?.unitStacks[0]?.morale).toBe(65);
   });
 
+  it('голод і нестача золота разом теж дають лише −5 моралі (I-23)', () => {
+    const base = createInitialGameState(config);
+    const broke = {
+      ...base,
+      settlements: base.settlements.map((s) => ({
+        ...s,
+        resources: { ...s.resources, food: 0, gold: 0 },
+        population: { civilians: 40, unemployed: 30, assigned: { 'building-3': 5, 'building-4': 5 } },
+      })),
+      // 400 бійців: утримання 100 золота > доходу ратуші.
+      armies: base.armies.map((a) =>
+        a.id === ARMY ? { ...a, unitStacks: [{ ...a.unitStacks[0]!, count: 400 }] } : a,
+      ),
+    };
+    const session = createGameSession(config, broke);
+    const report = session.endTurn();
+    expect(report.ok && report.value.settlements['fort_ashford']?.economy).toMatchObject({ foodDeficit: true, goldDeficit: true });
+    expect(session.getSnapshot().state.armies.find((a) => a.id === ARMY)?.unitStacks[0]?.morale).toBe(65);
+  });
+
   it('модель карти: склад чужих армій прихований, досяжні клітини є', () => {
     const view = getWorldView(createInitialGameState(config), config);
     expect(view.hero).toMatchObject({ name: 'Северин', movementRemaining: 6, movementAllowance: 6, position: { x: 3, y: 9 } });
-    expect(view.armies.find((a) => a.id === 'guard-iron_mine')).toMatchObject({ owner: 'enemy', stacks: null });
+    expect(view.armies.find((a) => a.id === 'guard-iron_mine')).toMatchObject({ owner: 'enemy', stacks: null, sizeEstimate: 'medium' });
+    // Приблизний розмір охорони (I-23): 6 — невеликий загін, 12 — загін, 26 — велике військо.
+    expect(Object.fromEntries(view.objects.map((o) => [o.id, o.guardEstimate]))).toEqual({
+      stone_outcrop: null,
+      lumber_camp: 'small',
+      iron_mine: 'medium',
+      bandit_lair: 'large',
+    });
+    expect(view.armies.find((a) => a.id === ARMY)?.sizeEstimate).toBeNull();
     expect(view.armies.find((a) => a.id === ARMY)?.stacks).toEqual([{ unitTypeId: 'militia', count: 8, morale: 70 }]);
     expect(view.reachable.some((c) => c.x === 5 && c.y === 14)).toBe(true);
     expect(view.reachable.some((c) => c.x === 8 && c.y === 7)).toBe(false);

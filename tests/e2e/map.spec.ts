@@ -97,11 +97,13 @@ test.describe('глобальна карта (Етап 4)', () => {
     await expect(heroPanel(page)).toContainText('6/6');
   });
 
-  test('ворожа охорона позначена «невідома»', async ({ page }) => {
+  test('ворожа охорона показує лише приблизний розмір', async ({ page }) => {
     await startCampaign(page);
     await hoverCell(page, 14, 6);
     await expect(cellPanel(page)).toContainText('Залізна шахта · розбійники');
-    await expect(cellPanel(page)).toContainText('Охорона: невідома');
+    await expect(cellPanel(page)).toContainText('Охорона: загін');
+    await hoverCell(page, 20, 12);
+    await expect(cellPanel(page)).toContainText('Охорона: велике військо');
   });
 
   test('вкладки перемикаються між картою й поселенням', async ({ page }) => {

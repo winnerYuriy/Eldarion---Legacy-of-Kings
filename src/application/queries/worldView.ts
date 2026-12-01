@@ -4,12 +4,13 @@ import { movementAllowance, type GameState } from '../../domain/game/gameState';
 import type { HeroSkill } from '../../domain/hero/hero';
 import type { GridPosition, Id } from '../../domain/shared/schema';
 import { reachableForArmy } from '../../domain/world/movement';
-import type { TerrainType } from '../../domain/world/world';
+import { estimateArmySize, type ArmySizeEstimate, type TerrainType } from '../../domain/world/world';
+import { armySize } from '../../domain/army/army';
 
 /*
  * Запит карти для Presentation (TECHNICAL_DESIGN.md §11): read-only знімок,
- * з якого Canvas малює карту. Склад чужих армій прихований (SCENARIO_01_STORY.md:
- * розвіддані з'являться з подіями на Етапі 7).
+ * з якого Canvas малює карту. Точний склад чужих армій прихований — лише приблизний
+ * розмір (I-23); розвіддані з'являться з подіями на Етапі 7.
  */
 
 export type Allegiance = 'player' | 'enemy' | 'neutral';
@@ -21,6 +22,8 @@ export interface WorldObjectView {
   readonly position: GridPosition;
   readonly owner: Allegiance;
   readonly guarded: boolean;
+  /** Приблизний розмір охорони; null — без охорони. */
+  readonly guardEstimate: ArmySizeEstimate | null;
   readonly income: { readonly resource: ResourceType; readonly amount: number } | null;
 }
 
@@ -31,6 +34,8 @@ export interface ArmyView {
   readonly heroName: string | null;
   /** Склад відомий лише для власних армій. */
   readonly stacks: readonly { readonly unitTypeId: Id; readonly count: number; readonly morale: number }[] | null;
+  /** Приблизний розмір для чужих армій; null — для власних (там є точний склад). */
+  readonly sizeEstimate: ArmySizeEstimate | null;
   readonly stationary: boolean;
 }
 
@@ -82,6 +87,7 @@ export function getWorldView(state: GameState, config: GameConfig): WorldView {
     tiles: state.world.tiles,
     objects: state.world.objects.map((object) => {
       const definition = findWorldObjectDefinition(config, object.definitionId);
+      const guard = object.guardArmyId === null ? undefined : state.armies.find((a) => a.id === object.guardArmyId);
       return {
         id: object.id,
         definitionId: object.definitionId,
@@ -89,6 +95,7 @@ export function getWorldView(state: GameState, config: GameConfig): WorldView {
         position: object.position,
         owner: allegiance(object.ownerId),
         guarded: object.guardArmyId !== null,
+        guardEstimate: guard ? estimateArmySize(armySize(guard), config.world) : null,
         income: definition?.income ?? null,
       };
     }),
@@ -102,6 +109,7 @@ export function getWorldView(state: GameState, config: GameConfig): WorldView {
         heroName: armyHero?.name ?? null,
         stacks: owner === 'player' ? army.unitStacks.map(({ unitTypeId, count, morale }) => ({ unitTypeId, count, morale })) : null,
         stationary: army.stationary,
+        sizeEstimate: owner === 'player' ? null : estimateArmySize(armySize(army), config.world),
       };
     }),
     settlements: state.settlements.map((s) => ({ id: s.id, name: s.name, position: s.position, owner: allegiance(s.ownerId) })),

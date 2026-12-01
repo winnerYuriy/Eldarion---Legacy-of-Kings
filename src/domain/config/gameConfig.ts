@@ -279,6 +279,9 @@ function checkScenario(config: GameConfig): DomainError[] {
   for (const stack of config.scenario.playerArmy.stacks) {
     if (!unitIds.has(stack.unitTypeId)) errors.push(brokenReference('scenario.playerArmy', 'unitTypeId', 'units', stack.unitTypeId));
   }
+  if (config.world.armySizeThresholds.small >= config.world.armySizeThresholds.medium) {
+    errors.push(ruleViolation('army size thresholds: small < medium'));
+  }
   if (config.scenario.playerId !== config.startingSettlement.ownerId) {
     errors.push(ruleViolation('scenario player owns the starting settlement'));
   }

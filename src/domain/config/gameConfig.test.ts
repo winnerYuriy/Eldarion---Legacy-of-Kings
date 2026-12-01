@@ -93,6 +93,14 @@ describe('validateGameConfig — виявлення помилок', () => {
     );
   });
 
+  it('правило: межі розміру армій зростають', () => {
+    const raw = rawConfigCopy();
+    raw.world = { ...raw.world, armySizeThresholds: { small: 20, medium: 8 } };
+    expect(errorsOf(raw)).toContainEqual(
+      expect.objectContaining({ details: expect.objectContaining({ rule: 'army size thresholds: small < medium' }) }),
+    );
+  });
+
   it('правило: відсутній тип ресурсу', () => {
     const raw = rawConfigCopy();
     raw.resources = raw.resources.filter((r) => r.id !== 'iron');

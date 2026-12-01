@@ -8,6 +8,9 @@ import { ok, type Result } from '../../domain/shared/result';
 import type { Id } from '../../domain/shared/schema';
 import { resolveEconomyPhase } from './economyPhase';
 
+/** Втрата моралі за хід через нестачу їжі чи золота (GAME_BALANCE.md §3.4, §3.5; I-23). */
+const DEFICIT_MORALE_PENALTY = 5;
+
 export interface SettlementTurnReport {
   readonly economy: EconomyReport;
   readonly completedConstruction: readonly ConstructionTask[];
@@ -30,7 +33,7 @@ export interface EndTurnResult {
  *   5–7, 11 — економічна фаза (виробництво, дохід, їжа, утримання, приріст);
  *   8 — будівельна черга;
  *   скидання лімітів ринку за хід;
- *   12 — мораль армій за нестачу їжі чи золота (−5 за кожну, GAME_BALANCE.md §3.4, §3.5);
+ *   12 — мораль армій за нестачу їжі чи золота (−5 за хід, не більше, I-23);
  *   відновлення запасу руху армій (§11);
  *   14–15 — наступний хід.
  * AI, найм, спорядження, події та перемога додаються на Етапах 4–7.
@@ -49,13 +52,12 @@ export function endPlayerTurn(state: GameState, config: GameConfig): Result<EndT
     return { ...progress.settlement, marketTradedThisTurn: {} };
   });
 
-  // Мораль: −5 за нестачу їжі й ще −5 за нестачу золота на утримання.
+  // Мораль: −5 за хід, якщо бракує їжі або золота на утримання; обидві нестачі
+  // разом теж дають лише −5 (I-23).
   const moralePenalty = new Map<Id, number>();
   for (const settlement of economy.value.state.settlements) {
     const report = economy.value.reports[settlement.id];
-    if (!report) continue;
-    const penalty = (report.foodDeficit ? 5 : 0) + (report.goldDeficit ? 5 : 0);
-    if (penalty > 0) moralePenalty.set(settlement.ownerId, (moralePenalty.get(settlement.ownerId) ?? 0) + penalty);
+    if (report && (report.foodDeficit || report.goldDeficit)) moralePenalty.set(settlement.ownerId, DEFICIT_MORALE_PENALTY);
   }
   const heroes = economy.value.state.heroes;
   const armies = economy.value.state.armies.map((army) => {

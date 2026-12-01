@@ -186,6 +186,7 @@ export const strings = {
     owner: { player: 'ваш', enemy: 'розбійники', neutral: 'нічий' } as Record<string, string>,
     guard: 'Охорона',
     guardUnknown: 'невідома',
+    guardSizes: { small: 'невеликий загін', medium: 'загін', large: 'велике військо' } as Record<string, string>,
     income: 'Дохід',
     perTurn: 'за хід',
     captured: 'Захоплено',

@@ -61,7 +61,21 @@ export const worldRulesSchema = z.object({
   terrainCosts: z.record(terrainTypeSchema, positiveIntSchema.nullable()),
   /** Бонус до руху за навичку героя «Логістика» (§13). */
   logisticsBonus: nonNegativeIntSchema,
+  /**
+   * Межі приблизного розміру чужої армії (I-23): до `small` бійців — «невеликий загін»,
+   * до `medium` — «загін», більше — «велике військо».
+   */
+  armySizeThresholds: z.object({ small: positiveIntSchema, medium: positiveIntSchema }),
 });
+
+export type ArmySizeEstimate = 'small' | 'medium' | 'large';
+
+/** Приблизний розмір армії за кількістю бійців (точний склад прихований). */
+export function estimateArmySize(fighters: number, rules: WorldRules): ArmySizeEstimate {
+  if (fighters <= rules.armySizeThresholds.small) return 'small';
+  if (fighters <= rules.armySizeThresholds.medium) return 'medium';
+  return 'large';
+}
 export type WorldRules = z.infer<typeof worldRulesSchema>;
 
 export function positionKey(position: GridPosition): string {
