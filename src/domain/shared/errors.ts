@@ -20,6 +20,13 @@ export type DomainErrorCode =
   | 'BUILDING_NOT_ACTIVE'
   | 'BUILDING_DEFINITION_NOT_FOUND'
   | 'BUILDING_ALREADY_EXISTS'
+  // Армія
+  | 'UNIT_DEFINITION_NOT_FOUND'
+  // Стан гри та команди
+  | 'INVALID_COMMAND'
+  | 'SETTLEMENT_NOT_FOUND'
+  | 'NOT_OWNER'
+  | 'PHASE_ALREADY_RESOLVED'
   // Конфігурації та стан
   | 'CONFIG_SCHEMA_INVALID'
   | 'CONFIG_DUPLICATE_ID'

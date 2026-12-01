@@ -29,5 +29,6 @@ export function floorSafe(value: number): number {
 
 export function ceilSafe(value: number): number {
   assertFiniteNonNegative(value, 'ceilSafe');
-  return Math.ceil(value - EPSILON);
+  // Math.ceil(0 − ε) дає −0; нормалізуємо до 0, щоб стан не містив від'ємного нуля.
+  return Math.ceil(value - EPSILON) || 0;
 }

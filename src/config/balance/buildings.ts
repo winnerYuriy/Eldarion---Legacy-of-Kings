@@ -20,7 +20,7 @@ export const buildings = [
     buildTime: 2,
     maxWorkers: 10,
     demolishable: true,
-    output: { resource: 'food', amount: 2, perWorkers: 1 },
+    output: { resource: 'food', amount: 2, perWorkers: 1, deficitExempt: true },
   },
   {
     id: 'sawmill',

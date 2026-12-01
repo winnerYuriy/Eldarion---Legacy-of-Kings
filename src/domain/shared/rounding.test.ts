@@ -41,6 +41,12 @@ describe('floorSafe / ceilSafe', () => {
     expect(floorSafe(4.35 * 100)).toBe(435);
   });
 
+  it('не повертають від\'ємний нуль', () => {
+    expect(Object.is(ceilSafe(0), 0)).toBe(true);
+    expect(Object.is(floorSafe(0), 0)).toBe(true);
+    expect(Object.is(roundHalfUp(0), 0)).toBe(true);
+  });
+
   it('відхиляють некоректні значення', () => {
     expect(() => floorSafe(Number.NaN)).toThrow(RangeError);
     expect(() => ceilSafe(-0.5)).toThrow(RangeError);

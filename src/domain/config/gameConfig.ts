@@ -7,6 +7,7 @@ import {
   slotUnlockSchema,
   type SettlementTier,
 } from '../construction/settlementTier';
+import { economyRulesSchema } from '../economy/economyRules';
 import { resourceDefinitionSchema } from '../economy/resourceDefinition';
 import { RESOURCE_TYPES, resourceStockSchema } from '../economy/resources';
 import { domainError, type DomainError } from '../shared/errors';
@@ -42,6 +43,7 @@ export type StartingSettlement = z.infer<typeof startingSettlementSchema>;
 
 /** Повна конфігурація гри (TECHNICAL_DESIGN.md §13). */
 export const gameConfigSchema = z.object({
+  economy: economyRulesSchema,
   resources: z.array(resourceDefinitionSchema),
   buildings: z.array(buildingDefinitionSchema),
   settlementTiers: z.array(settlementTierSchema),
@@ -178,6 +180,11 @@ function checkBuildings(config: GameConfig): DomainError[] {
   for (const building of config.buildings) {
     if (building.output && building.maxWorkers === 0) {
       errors.push(ruleViolation('producing building accepts workers', { building: building.id }));
+    }
+    // Дефіцит їжі визначається до виробництва нефермерських будівель
+    // (settlementEconomy), тож їжу можуть виробляти лише звільнені від штрафу.
+    if (building.output?.resource === 'food' && !building.output.deficitExempt) {
+      errors.push(ruleViolation('food producers are deficitExempt', { building: building.id }));
     }
     if (building.crafting && building.crafting.fixedWorkers === undefined && building.maxWorkers === 0) {
       errors.push(ruleViolation('crafting building has workers', { building: building.id }));

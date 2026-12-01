@@ -11,6 +11,8 @@ export const resourceOutputSchema = z.object({
   resource: resourceTypeSchema,
   amount: positiveIntSchema,
   perWorkers: positiveIntSchema,
+  /** Виробництво не зменшується під час дефіциту їжі — ферми (GAME_BALANCE.md §3.4). */
+  deficitExempt: z.boolean().optional(),
 });
 export type ResourceOutput = z.infer<typeof resourceOutputSchema>;
 

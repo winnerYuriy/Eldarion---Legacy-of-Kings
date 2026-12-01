@@ -83,6 +83,16 @@ describe('validateGameConfig — виявлення помилок', () => {
     );
   });
 
+  it('правило: їжу виробляють лише будівлі, звільнені від штрафу дефіциту', () => {
+    const raw = rawConfigCopy();
+    raw.buildings[2] = { ...raw.buildings[2]!, output: { resource: 'food', amount: 1, perWorkers: 1 } };
+    expect(errorsOf(raw)).toContainEqual(
+      expect.objectContaining({
+        details: expect.objectContaining({ rule: 'food producers are deficitExempt', building: 'sawmill' }),
+      }),
+    );
+  });
+
   it('правило: відсутній тип ресурсу', () => {
     const raw = rawConfigCopy();
     raw.resources = raw.resources.filter((r) => r.id !== 'iron');
