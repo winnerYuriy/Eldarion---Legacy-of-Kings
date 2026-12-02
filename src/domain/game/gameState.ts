@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { armySchema, type Army } from '../army/army';
 import type { UnitStack } from '../army/unitStack';
+import { battleStateSchema } from '../battle/battle';
 import { buildWorld, guardArmyId } from '../campaign/scenario';
 import type { GameConfig } from '../config/gameConfig';
 import { heroNameSchema, heroSchema, type Hero } from '../hero/hero';
@@ -16,7 +17,7 @@ export const GAME_STATE_SCHEMA_VERSION = 1;
 /**
  * Глобальний стан гри (TECHNICAL_DESIGN.md §6).
  *
- * Поля додаються поетапно: кампанія, RNG і битва з'являться на Етапах 6–7;
+ * Поля додаються поетапно: кампанія й RNG з'являться на Етапі 7;
  * до Етапу 8 (збереження) формат може змінюватися без міграцій.
  */
 export const gameStateSchema = z.object({
@@ -33,6 +34,8 @@ export const gameStateSchema = z.object({
   lastEconomyTurn: nonNegativeIntSchema,
   /** Лічильник для детермінованих ID нових сутностей (споруд тощо). */
   nextId: positiveIntSchema,
+  /** Поточна битва (Етап 6); завершена лишається до закриття вікна результату. */
+  activeBattle: battleStateSchema.nullable().default(null),
 });
 export type GameState = z.infer<typeof gameStateSchema>;
 
@@ -50,10 +53,14 @@ function stacksFrom(specs: readonly { unitTypeId: Id; count: number }[], prefix:
   }));
 }
 
-/** Запас руху армії на хід: база + бонус «Логістики» героя (GAME_BALANCE.md §11, §13). */
+/**
+ * Запас руху армії на хід: база + бонус «Логістики» героя (GAME_BALANCE.md §11, §13).
+ * Герой, чию армію знищено, кілька ходів не рухається.
+ */
 export function movementAllowance(army: Army, heroes: readonly Hero[], config: GameConfig): number {
   if (army.stationary) return 0;
   const hero = army.heroId === null ? undefined : heroes.find((h) => h.id === army.heroId);
+  if (hero && hero.recoveryTurnsRemaining > 0) return 0;
   return config.world.baseMovement + (hero?.skills.includes('logistics') ? config.world.logisticsBonus : 0);
 }
 
@@ -109,6 +116,7 @@ export function createInitialGameState(config: GameConfig, options: NewGameOptio
     settlements: [settlement],
     lastEconomyTurn: 0,
     nextId: 1,
+    activeBattle: null,
   };
 }
 

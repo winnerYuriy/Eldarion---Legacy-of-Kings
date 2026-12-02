@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { armyRulesSchema } from '../army/armyRules';
+import { BATTLE_TERRAINS, BATTLE_TERRAIN_LEGEND, battleRulesSchema } from '../battle/battleRules';
 import { equipmentDefinitionSchema, type EquipmentDefinition } from '../army/equipmentDefinition';
 import { unitDefinitionSchema, type UnitDefinition } from '../army/unitDefinition';
 import { buildingDefinitionSchema, type BuildingDefinition } from '../construction/buildingDefinition';
@@ -57,6 +58,7 @@ export const gameConfigSchema = z.object({
   construction: constructionRulesSchema,
   market: marketRulesSchema,
   army: armyRulesSchema,
+  battle: battleRulesSchema,
   resources: z.array(resourceDefinitionSchema),
   buildings: z.array(buildingDefinitionSchema),
   settlementTiers: z.array(settlementTierSchema),
@@ -251,6 +253,41 @@ function checkArmy(config: GameConfig): DomainError[] {
   return errors;
 }
 
+/** Бойові карти й місцевість (GAME_BALANCE.md §9.8, §10; I-26). */
+function checkBattle(config: GameConfig): DomainError[] {
+  const errors: DomainError[] = [];
+  const rules = config.battle;
+  for (const terrain of BATTLE_TERRAINS) {
+    if (!(terrain in rules.terrain)) errors.push(ruleViolation('battle terrain has rules', { terrain }));
+  }
+  if (rules.deployColumns * 2 > rules.width) errors.push(ruleViolation('deploy zones do not overlap'));
+  const templateIds = new Set(rules.templates.map((t) => t.id));
+  for (const id of [...Object.values(rules.templateByTerrain), rules.settlementTemplate]) {
+    if (!templateIds.has(id)) errors.push(brokenReference('battle', 'template', 'battle.templates', id));
+  }
+  const passable = (symbol: string | undefined) => {
+    const terrain = symbol === undefined ? undefined : BATTLE_TERRAIN_LEGEND[symbol];
+    return terrain !== undefined && rules.terrain[terrain]?.extraMoveCost !== null;
+  };
+  for (const template of rules.templates) {
+    if (template.rows.length !== rules.height || template.rows.some((row) => row.length !== rules.width)) {
+      errors.push(ruleViolation('battle template matches map size', { template: template.id }));
+      continue;
+    }
+    template.rows.forEach((row, y) => {
+      [...row].forEach((symbol, x) => {
+        if (!(symbol in BATTLE_TERRAIN_LEGEND)) errors.push(ruleViolation('known battle terrain symbol', { template: template.id, x, y, symbol }));
+        const inZone = x < rules.deployColumns || x >= rules.width - rules.deployColumns;
+        if (inZone && !passable(symbol)) errors.push(ruleViolation('deploy zone is passable', { template: template.id, x, y }));
+      });
+    });
+  }
+  if (rules.deployColumns * rules.height < config.army.maxStacksPerArmy) {
+    errors.push(ruleViolation('deploy zone fits an army'));
+  }
+  return errors;
+}
+
 function checkScenario(config: GameConfig): DomainError[] {
   const errors: DomainError[] = [];
   const { map } = config.scenario;
@@ -392,6 +429,7 @@ export function validateGameConfig(raw: unknown): Result<GameConfig> {
     ...checkConstructionAndMarket(config),
     ...checkScenario(config),
     ...checkArmy(config),
+    ...checkBattle(config),
     ...checkStartingSettlement(config),
   ]);
 }

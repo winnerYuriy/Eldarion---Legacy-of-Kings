@@ -1,7 +1,7 @@
 # TECHNICAL_DESIGN.md
 # ЕЛЬДАРІОН: СПАДОК КОРОЛІВ
 
-**Версія документа:** 1.9
+**Версія документа:** 1.10
 **Призначення:** технічна архітектура, модулі, структура даних і правила взаємодії систем.
 
 Посилання виду `[B-09]` вказують на рішення в `OPEN_QUESTIONS.md`.
@@ -445,7 +445,7 @@ interface GlobalGameState {
   - `StartConstructionCommand`, `UnlockSlotCommand`, `DemolishBuildingCommand`, `UpgradeSettlementCommand`;
   - `QueueEquipmentCommand`, `QueueRecruitmentCommand`;
   - `TradeResourceCommand`.
-- **Битва:** `StartBattleCommand`, `MoveBattleUnitCommand`, `AttackBattleUnitCommand`, `DefendBattleUnitCommand`, `EndBattleUnitActivationCommand`.
+- **Битва:** `StartBattleCommand`, `MoveBattleUnitCommand`, `AttackBattleUnitCommand`, `DefendBattleUnitCommand`, `EndBattleUnitActivationCommand`, `CloseBattleCommand` (закриває вікно результату завершеної битви).
 - **Збереження:** `SaveGameCommand`.
 
 `EndBattleTurnCommand` вилучено: за почергової активації сторона передає хід після кожної активації `[B-09]`.
@@ -503,16 +503,20 @@ interface GlobalGameState {
 
 ```ts
 interface BattleStack {
-  id: Id;
-  sourceStackId: Id;               // UnitStack.id
+  id: Id;                          // = UnitStack.id, щоб записати результат назад
+  armyId: Id;
   side: "attacker" | "defender";
   unitTypeId: Id;
-  currentHp: number;
+  currentHp: number;               // 0 — загін знищено (лишається для підсумку втрат)
+  initialCount: number;
+  countAtRoundStart: number;       // для моралі за втрату 25% за раунд
   morale: number;
   position: GridPosition;
-  activatedThisRound: boolean;
-  actionPointsRemaining: number;
+  activated: boolean;
+  actionPoints: number;
+  attacked: boolean;               // атака двічі за активацію заборонена
   defending: boolean;
+  tactics: boolean;                // загін армії героя з «Тактикою»
 }
 
 interface BattleState {
@@ -520,15 +524,14 @@ interface BattleState {
   round: number;
   activeSide: "attacker" | "defender";
   activeStackId: Id | null;
-  status:
-    | "setup"
-    | "inProgress"
-    | "victory"
-    | "defeat"
-    | "draw";
+  status: "inProgress" | "finished";
+  winner: "attacker" | "defender" | null;   // null у завершеній битві — нічия
+  position: GridPosition;          // клітина захисника на глобальній карті
+  objectId: Id | null;             // об'єкт, охорону якого атакують
+  sides: Record<"attacker" | "defender", { ownerId: Id; armyIds: Id[] }>;
   map: BattleMap;
   stacks: BattleStack[];
-  actionLog: BattleAction[];
+  log: BattleLogEntry[];           // раунд, рух, атака, захист, очікування, пропуск, знищення, мораль, кінець
 }
 ```
 
@@ -675,6 +678,14 @@ Zod-схеми є джерелом істини для типів конфігу
 
 ## 17. Журнал змін
 
+### 1.10 — 2026-12-02 (Етап 6)
+
+- `GameState.activeBattle` (за замовчуванням `null`, старі збереження завантажуються). Модель `BattleState` уточнено (§10): `status` + `winner` замість `victory`/`defeat`/`draw` (результат відносно гравця рахує запит), журнал `log`, сторони, клітина й об'єкт битви; `BattleStack` має ID загону армії, початкову чисельність і чисельність на початку раунду.
+- Конфігурація доповнена `battle` (параметри §9, місцевість §10, шаблони 12 × 8, вибір шаблону за місцевістю) з перевіркою розмірів шаблонів і прохідності зон розстановки.
+- Домен `battle/`: `battleSetup` (бойова карта, розстановка), `battleFlow` (раунди, черговість, мораль, перемога, нічия), `battleActions` (рух, атака з відповіддю, захист, очікування), `damage` (шкода §9.3), `battleGeometry` (досяжні клітини, пряма видимість, фланг), `battleAi` (простий AI суперника, I-26), `battleResolution` (результат для кампанії).
+- Application: `battle/battleCommands.ts` (команди битви, хід AI за суперника, передача результату), запит `getBattleView`. Поки є `activeBattle`, решта команд і кінець ходу повертають `BATTLE_IN_PROGRESS`. Герой після поразки не рухається `recoveryTurnsRemaining` ходів (`movementAllowance`, `endPlayerTurn`).
+- UI: тимчасовий екран битви (`BattlePanel`: DOM-сітка 12 × 8, панель загону, журнал, вікно результату); атака з карти — другим кліком по сусідній ворожій армії.
+
 ### 1.9 — 2026-12-02 (I-25)
 
 - Черги `equipmentQueue` і `recruitmentQueue` замінено однією `orderQueue` (`WorkshopOrder`, §6): найм стоїть у спільній черзі казарми. Замість `turnsRemaining` зберігається `turnsWorked`; тривалість щоходу рахується з нинішніх працівників (`orderTotalTurns`, `orderEtas`). Старі збереження з порожніми чергами завантажуються (`orderQueue` за замовчуванням порожня).
@@ -756,4 +767,4 @@ Zod-схеми є джерелом істини для типів конфігу
 
 Початкова версія.
 
-**Кінець документа TECHNICAL_DESIGN.md, версія 1.9.**
+**Кінець документа TECHNICAL_DESIGN.md, версія 1.10.**

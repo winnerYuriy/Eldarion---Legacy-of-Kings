@@ -5,7 +5,8 @@ import type { EconomyReport } from '../../domain/economy/settlementEconomy';
 import { MORALE_MIN } from '../../domain/army/unitStack';
 import { movementAllowance, type GameState } from '../../domain/game/gameState';
 import type { ConstructionTask, EquipmentOrder, RecruitmentOrder } from '../../domain/settlement/settlement';
-import { ok, type Result } from '../../domain/shared/result';
+import { domainError } from '../../domain/shared/errors';
+import { fail, ok, type Result } from '../../domain/shared/result';
 import type { Id } from '../../domain/shared/schema';
 import { resolveEconomyPhase } from './economyPhase';
 
@@ -39,13 +40,14 @@ export interface EndTurnResult {
  *   8 — будівельна черга;
  *   скидання лімітів ринку за хід;
  *   12 — мораль армій за нестачу їжі чи золота (−5 за хід, не більше, I-23);
- *   відновлення запасу руху армій (§11);
+ *   відновлення запасу руху армій (§11) і героя після поразки (§13);
  *   9–10 — черги казарми й кузні: спорядження на склад, новобранці в гарнізон.
  *          Ідуть після моралі, щоб новобранців цього ходу штраф не зачепив (I-25);
  *   14–15 — наступний хід.
  * AI, події та перемога додаються на Етапах 6–7.
  */
 export function endPlayerTurn(state: GameState, config: GameConfig): Result<EndTurnResult> {
+  if (state.activeBattle) return fail(domainError('BATTLE_IN_PROGRESS', { battleId: state.activeBattle.id }));
   const economy = resolveEconomyPhase(state, config);
   if (!economy.ok) return economy;
 
@@ -64,6 +66,10 @@ export function endPlayerTurn(state: GameState, config: GameConfig): Result<EndT
     if (report && (report.foodDeficit || report.goldDeficit)) moralePenalty.set(settlement.ownerId, DEFICIT_MORALE_PENALTY);
   }
   const heroes = economy.value.state.heroes;
+  // Відновлення героя після знищення армії (§13): запас руху рахується до зменшення лічильника.
+  const recovered = heroes.map((hero) =>
+    hero.recoveryTurnsRemaining > 0 ? { ...hero, recoveryTurnsRemaining: hero.recoveryTurnsRemaining - 1 } : hero,
+  );
   const armies = economy.value.state.armies.map((army) => {
     const penalty = moralePenalty.get(army.ownerId) ?? 0;
     return {
@@ -76,7 +82,7 @@ export function endPlayerTurn(state: GameState, config: GameConfig): Result<EndT
     };
   });
 
-  const orders = progressOrders({ ...economy.value.state, settlements, armies }, config);
+  const orders = progressOrders({ ...economy.value.state, settlements, armies, heroes: recovered }, config);
 
   const reports: Record<Id, SettlementTurnReport> = {};
   for (const settlement of settlements) {

@@ -332,11 +332,7 @@ export function MapPanel({
       onNotice(explored(view, cell) ? t.noRoute : t.unexplored);
       return;
     }
-    if (plan.steps.length === 0 && plan.attack) {
-      onRouteTargetChange(null);
-      onMove(cell);
-      return;
-    }
+    // Ворог поруч: перший клік позначає ціль, другий — атака (як і маршрут).
     onRouteTargetChange(cell);
   };
 
@@ -556,7 +552,7 @@ function CellInfo({ view, cell, route, planned }: { view: WorldView; cell: GridP
 
   let action: string | null;
   if (!view.hero || same(view.hero.position, cell)) action = null;
-  else if (planned) action = t.clickToGo;
+  else if (planned) action = enemy && route?.steps.length === 0 ? t.attackHere : t.clickToGo;
   else if (enemy) action = route ? `${t.battleRequired} · ${t.clickToPlan} (${routeSummary(route)})` : t.battleRequired;
   else if (route) action = `${t.clickToPlan} (${routeSummary(route)})`;
   else action = t.noRoute;

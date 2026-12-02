@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { strings } from '../../config/content/strings.uk';
+import { getBattleView } from '../../application/queries/battleView';
 import { getSettlementView } from '../../application/queries/settlementView';
 import { createHeroRoutePlanner, getWorldView } from '../../application/queries/worldView';
 import type { GameSession } from '../../application/session/gameSession';
 import type { GridPosition } from '../../domain/shared/schema';
 import { IMAGES } from '../assets';
+import { BattlePanel } from '../battle/BattlePanel';
 import { MapPanel } from '../map/MapPanel';
 import { buildingName, errorMessage } from '../settlement/format';
 import { SettlementPanel } from '../settlement/SettlementPanel';
@@ -25,6 +27,7 @@ export function CampaignScreen({ session }: { session: GameSession }) {
   const settlementId = state.settlements[0]?.id ?? '';
   const settlementView = getSettlementView(state, settlementId, session.config);
   const worldView = getWorldView(state, session.config);
+  const battleView = getBattleView(state, session.config);
   // Найдешевші шляхи героя рахуються раз на знімок стану.
   const planRoute = useMemo(() => createHeroRoutePlanner(state, session.config), [state, session.config]);
   const [routeTarget, setRouteTarget] = useState<GridPosition | null>(null);
@@ -44,6 +47,12 @@ export function CampaignScreen({ session }: { session: GameSession }) {
     toastTimer.current = window.setTimeout(() => setToast(null), TOAST_MS);
   };
 
+  const runBattle = (command: Record<string, unknown>): boolean => {
+    const result = session.execute(command);
+    if (!result.ok) showToast(errorMessage(result.errors));
+    return result.ok;
+  };
+
   const runSettlement = (command: Record<string, unknown>): boolean => {
     const result = session.execute({ ...command, settlementId });
     if (!result.ok) showToast(errorMessage(result.errors));
@@ -55,7 +64,11 @@ export function CampaignScreen({ session }: { session: GameSession }) {
     const hero = getWorldView(session.getSnapshot().state, session.config).hero;
     if (!hero) return false;
     if (hero.position.x === target.x && hero.position.y === target.y) return true;
-    const result = session.execute({ type: 'MoveArmy', armyId: hero.armyId, x: target.x, y: target.y });
+    const view = getWorldView(session.getSnapshot().state, session.config);
+    const enemy = view.armies.some((a) => a.owner === 'enemy' && a.position.x === target.x && a.position.y === target.y);
+    // На ворожу армію не ходять — її атакують (Етап 6).
+    const type = enemy ? 'StartBattle' : 'MoveArmy';
+    const result = session.execute({ type, armyId: hero.armyId, x: target.x, y: target.y });
     if (!result.ok) showToast(errorMessage(result.errors));
     return result.ok;
   };
@@ -104,7 +117,8 @@ export function CampaignScreen({ session }: { session: GameSession }) {
               type="button"
               role="tab"
               className="view-tabs__tab"
-              aria-selected={tab === id}
+              aria-selected={tab === id && !battleView}
+              disabled={battleView !== null}
               onClick={() => setTab(id)}
             >
               {id === 'map' ? `🗺️ ${strings.campaign.mapTab}` : `🏰 ${strings.campaign.settlementTab}`}
@@ -144,13 +158,15 @@ export function CampaignScreen({ session }: { session: GameSession }) {
           <button type="button" className="button" onClick={returnToMenu}>
             {strings.gameScreen.toMenu}
           </button>
-          <button type="button" className="button button--primary" onClick={endTurn} disabled={walking}>
+          <button type="button" className="button button--primary" onClick={endTurn} disabled={walking || battleView !== null}>
             {t.endTurn}
           </button>
         </div>
       </header>
 
-      {tab === 'map' ? (
+      {battleView ? (
+        <BattlePanel view={battleView} run={runBattle} />
+      ) : tab === 'map' ? (
         <MapPanel
           view={worldView}
           settlementId={settlementId}

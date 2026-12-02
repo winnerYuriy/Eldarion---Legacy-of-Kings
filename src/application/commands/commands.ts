@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { battleActionCommand, closeBattleCommand, startBattleCommand } from '../battle/battleCommands';
 import { queueEquipmentOrder } from '../../domain/army/equipmentProduction';
 import { garrisonOf, transferStack } from '../../domain/army/garrison';
 import { queueRecruitment } from '../../domain/army/recruitment';
@@ -62,14 +63,45 @@ const moveArmyCommandSchema = z.object({
   y: nonNegativeIntSchema,
 });
 
+/** Команди битви (TECHNICAL_DESIGN.md §7, §10). */
+const battleCommandSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('StartBattle'), armyId: idSchema, x: nonNegativeIntSchema, y: nonNegativeIntSchema }),
+  z.object({ type: z.literal('MoveBattleUnit'), stackId: idSchema, x: nonNegativeIntSchema, y: nonNegativeIntSchema }),
+  z.object({ type: z.literal('AttackBattleUnit'), stackId: idSchema, targetId: idSchema }),
+  z.object({ type: z.literal('DefendBattleUnit'), stackId: idSchema }),
+  z.object({ type: z.literal('EndBattleUnitActivation'), stackId: idSchema }),
+  z.object({ type: z.literal('CloseBattle') }),
+]);
+type BattleCommand = z.infer<typeof battleCommandSchema>;
+
 /** Команди гравця (TECHNICAL_DESIGN.md §7). Перелік розширюється поетапно. */
-export const commandSchema = z.union([settlementCommandSchema, moveArmyCommandSchema]);
+export const commandSchema = z.union([settlementCommandSchema, moveArmyCommandSchema, battleCommandSchema]);
 export type Command = z.infer<typeof commandSchema>;
 
 /** Префікс ID нових споруд; стартові мають вигляд `building-N`, тож колізій немає. */
 const NEW_BUILDING_ID_PREFIX = 'bld';
 /** Префікс ID замовлень спорядження й найму. */
 const ORDER_ID_PREFIX = 'order';
+
+function applyBattleCommand(state: GameState, command: BattleCommand, config: GameConfig): Result<GameState> {
+  switch (command.type) {
+    case 'StartBattle':
+      return startBattleCommand(state, command.armyId, { x: command.x, y: command.y }, config);
+    case 'MoveBattleUnit':
+      return battleActionCommand(state, { type: 'move', stackId: command.stackId, to: { x: command.x, y: command.y } }, config);
+    case 'AttackBattleUnit':
+      return battleActionCommand(state, { type: 'attack', stackId: command.stackId, targetId: command.targetId }, config);
+    case 'DefendBattleUnit':
+      return battleActionCommand(state, { type: 'defend', stackId: command.stackId }, config);
+    case 'EndBattleUnitActivation':
+      return battleActionCommand(state, { type: 'wait', stackId: command.stackId }, config);
+    case 'CloseBattle':
+      return closeBattleCommand(state);
+  }
+}
+
+const BATTLE_COMMAND_TYPES: ReadonlySet<string> = new Set(battleCommandSchema.options.map((option) => option.shape.type.value));
+const isBattleCommand = (command: Command): command is BattleCommand => BATTLE_COMMAND_TYPES.has(command.type);
 
 /** Знаходить поселення активного гравця або повертає помилку. */
 function playerSettlement(state: GameState, settlementId: string): Result<Settlement> {
@@ -150,6 +182,10 @@ export function executeCommand(state: GameState, input: unknown, config: GameCon
     );
   }
   const command = parsed.data;
+
+  if (isBattleCommand(command)) return applyBattleCommand(state, command, config);
+  // Поки триває битва (або відкрито її результат), решта дій недоступна.
+  if (state.activeBattle) return fail(domainError('BATTLE_IN_PROGRESS', { battleId: state.activeBattle.id }));
 
   if (command.type === 'MoveArmy') {
     const army = findArmy(state, command.armyId);
