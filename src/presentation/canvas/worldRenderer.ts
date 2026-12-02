@@ -3,7 +3,7 @@ import type { GridPosition } from '../../domain/shared/schema';
 import type { MapSpriteId } from '../assets';
 import type { FogPainter } from './fog';
 import { drawHeroFigure } from './rider';
-import type { SpriteSheet } from './sprites';
+import type { DrawableImage, SpriteSheet } from './sprites';
 
 /*
  * Кадр глобальної карти (TECHNICAL_DESIGN.md §11): копіює видиму частину
@@ -169,6 +169,11 @@ export function renderFrame(ctx: CanvasRenderingContext2D, input: FrameInput): v
     items.push({
       y: y + 0.4,
       draw: () => {
+        if (selected && selected.x === x && selected.y === y) {
+          // Вибраний замок: золота обводка по контуру зображення, що м'яко пульсує.
+          const pulse = still ? 1 : 0.8 + 0.2 * Math.sin(time / 260);
+          drawSpriteOutline(ctx, sprites, 'settlement_player', x * T + T / 2, y * T + T * 1.02, T * 1.9, Math.max(2, T * 0.05), pulse);
+        }
         drawSprite(ctx, sprites, 'settlement_player', x * T + T / 2, y * T + T * 1.02, T * 1.9);
         bigFlag(ctx, x * T + T * 0.92, y * T + T * 0.1, ALLEGIANCE_COLORS[settlement.owner], T, T * 0.7);
       },
@@ -221,18 +226,6 @@ export function renderFrame(ctx: CanvasRenderingContext2D, input: FrameInput): v
   if (fog && sw > 0 && sh > 0) {
     const k = fog.scale;
     ctx.drawImage(fog.layer, sx * k, sy * k, sw * k, sh * k, sx, sy, sw, sh);
-  }
-
-  if (selected) {
-    // Вибраний замок: золота рамка, що м'яко пульсує.
-    const pulse = still ? 1 : 0.75 + 0.25 * Math.sin(time / 260);
-    ctx.save();
-    ctx.strokeStyle = `rgba(243,213,140,${pulse.toFixed(3)})`;
-    ctx.lineWidth = 3;
-    ctx.shadowColor = 'rgba(243,213,140,.8)';
-    ctx.shadowBlur = 10;
-    ctx.strokeRect(selected.x * T - T * 0.45, selected.y * T - T * 0.45, T * 1.9, T * 1.9);
-    ctx.restore();
   }
 
   if (hovered) {
@@ -349,6 +342,58 @@ function drawRoute(ctx: CanvasRenderingContext2D, route: RouteDraw, T: number, t
 
 function heroAt(view: WorldView, x: number, y: number): boolean {
   return view.hero?.position.x === x && view.hero.position.y === y;
+}
+
+/** Золоті силуети спрайтів для обводки, по одному на зображення. */
+const silhouettes = new WeakMap<DrawableImage, HTMLCanvasElement>();
+const OUTLINE_GOLD = '#f3d58c';
+
+function goldSilhouette(image: DrawableImage): HTMLCanvasElement {
+  const cached = silhouettes.get(image);
+  if (cached) return cached;
+  const canvas = document.createElement('canvas');
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const c = canvas.getContext('2d');
+  if (c) {
+    c.drawImage(image, 0, 0);
+    c.globalCompositeOperation = 'source-in';
+    c.fillStyle = OUTLINE_GOLD;
+    c.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  silhouettes.set(image, canvas);
+  return canvas;
+}
+
+/**
+ * Обводка спрайта по його контуру: золотий силует, зсунутий на `thickness` у 8 напрямках,
+ * з м'яким сяйвом. Малюється перед самим спрайтом, тож видно лише край.
+ */
+function drawSpriteOutline(
+  ctx: CanvasRenderingContext2D,
+  sprites: SpriteSheet,
+  id: MapSpriteId,
+  cx: number,
+  bottom: number,
+  width: number,
+  thickness: number,
+  alpha: number,
+): void {
+  const image = sprites.get(id)?.[0];
+  if (!image) return;
+  const height = (image.height / image.width) * width;
+  const silhouette = goldSilhouette(image);
+  const left = cx - width / 2;
+  const top = bottom - height;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.shadowColor = 'rgba(243,213,140,.9)';
+  ctx.shadowBlur = thickness * 4;
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2;
+    ctx.drawImage(silhouette, left + Math.cos(angle) * thickness, top + Math.sin(angle) * thickness, width, height);
+  }
+  ctx.restore();
 }
 
 function drawSprite(ctx: CanvasRenderingContext2D, sprites: SpriteSheet, id: MapSpriteId, cx: number, bottom: number, width: number): void {
