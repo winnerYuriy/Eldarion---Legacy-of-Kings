@@ -163,6 +163,7 @@ export function CampaignScreen({ session }: { session: GameSession }) {
           onWalkingChange={setWalking}
           onMove={moveHero}
           onNotice={showToast}
+          onEnterSettlement={() => setTab('settlement')}
         />
       ) : (
         <SettlementPanel view={settlementView} lastReport={lastReport} describeTask={describeTask} run={runSettlement} />

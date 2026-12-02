@@ -66,6 +66,8 @@ interface MapPanelProps {
   /** Команда руху на клітину, досяжну цього ходу; false — домен відмовив. */
   onMove: (target: GridPosition) => boolean;
   onNotice: (message: string) => void;
+  /** Другий клік по своєму замку — перехід до вкладки «Поселення». */
+  onEnterSettlement: (settlementId: string) => void;
 }
 
 /**
@@ -86,6 +88,7 @@ export function MapPanel({
   onWalkingChange,
   onMove,
   onNotice,
+  onEnterSettlement,
 }: MapPanelProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -95,6 +98,7 @@ export function MapPanel({
   const [terrain, setTerrain] = useState<{ canvas: HTMLCanvasElement; pixelRatio: number } | null>(null);
   const [fog, setFog] = useState<FogPainter | null>(null);
   const [hovered, setHovered] = useState<GridPosition | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const drag = useRef<{ id: number; x: number; y: number; camX: number; camY: number; moved: boolean } | null>(null);
   // Гравець сам зсунув огляд — тоді зміна розміру вікна вже не повертає камеру на героя.
   const userPanned = useRef(false);
@@ -106,6 +110,7 @@ export function MapPanel({
   const worldW = view.width * T;
   const worldH = view.height * T;
   const heroCell = view.hero?.position ?? null;
+  const selected = view.settlements.find((s) => s.id === selectedId && s.owner === 'player') ?? null;
 
   const reachable = useMemo(() => new Map(view.reachable.map((c) => [`${c.x},${c.y}`, c.cost])), [view.reachable]);
   const route = useMemo(() => (routeTarget ? planRoute(routeTarget) : null), [routeTarget, planRoute]);
@@ -192,8 +197,10 @@ export function MapPanel({
     if (canvas.width !== pw) canvas.width = pw;
     if (canvas.height !== ph) canvas.height = ph;
     fog?.update(view.explored);
-    frame.current = { view, T, camera, terrain, fog, sprites: sprites ?? new Map(), hovered, reachable, route: routeDraw, pixelRatio: ratio };
-  }, [view, T, camera, terrain, fog, sprites, hovered, reachable, routeDraw]);
+    frame.current = {
+      view, T, camera, terrain, fog, sprites: sprites ?? new Map(), hovered, selected: selected?.position ?? null, reachable, route: routeDraw, pixelRatio: ratio,
+    };
+  }, [view, T, camera, terrain, fog, sprites, hovered, selected, reachable, routeDraw]);
 
   // Цикл кадрів: прапор має, кільце пульсує, вершник іде маршрутом, камера стежить за ним.
   useEffect(() => {
@@ -291,10 +298,26 @@ export function MapPanel({
     }, today.length * STEP_MS + 600);
   };
 
-  /** Перший клік прокладає маршрут, другий по тій самій клітині — рушає. */
+  /**
+   * Свій замок: перший клік вибирає його (і показує дорогу героя, якщо той не в замку),
+   * другий — заходить у замок. Інші клітини: перший клік прокладає маршрут, другий — рушає.
+   */
   const clickCell = (cell: GridPosition) => {
     const hero = view.hero;
-    if (!hero || walking) return;
+    if (walking) return;
+    const castle = view.settlements.find((s) => s.owner === 'player' && same(s.position, cell));
+    if (castle) {
+      if (castle.id === selectedId) {
+        setSelectedId(null);
+        onEnterSettlement(castle.id);
+        return;
+      }
+      setSelectedId(castle.id);
+      onRouteTargetChange(hero && !same(cell, hero.position) && planRoute(cell) ? cell : null);
+      return;
+    }
+    setSelectedId(null);
+    if (!hero) return;
     if (same(cell, hero.position)) {
       onRouteTargetChange(null);
       return;
@@ -344,9 +367,10 @@ export function MapPanel({
     } else if (event.key === 'Enter' && route) {
       event.preventDefault();
       startWalk(route);
-    } else if (event.key === 'Escape' && routeTarget) {
+    } else if (event.key === 'Escape' && (routeTarget || selectedId)) {
       event.preventDefault();
       onRouteTargetChange(null);
+      setSelectedId(null);
     }
   };
 
@@ -367,6 +391,7 @@ export function MapPanel({
           data-walking={walking ? 'true' : 'false'}
           data-hero={heroCell ? `${heroCell.x},${heroCell.y}` : ''}
           data-route={routeTarget ? `${routeTarget.x},${routeTarget.y}` : ''}
+          data-selected={selected?.id ?? ''}
           onKeyDown={onKeyDown}
           onPointerDown={(event) => {
             drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, camX: camera.x, camY: camera.y, moved: false };
@@ -431,6 +456,32 @@ export function MapPanel({
           />
           <p className="note">{t.controlsHint}</p>
         </section>
+        {selected && (
+          <section className="panel" aria-labelledby="castle-title" data-panel="castle">
+            <h2 id="castle-title" className="panel__title">
+              {t.castleTitle}
+            </h2>
+            <p className="hero-card__name">🏰 {selected.name}</p>
+            <p className="note">{heroCell && same(heroCell, selected.position) ? t.heroInCastle : null} {t.castleHint}</p>
+            <div className="castle-actions">
+              <button
+                type="button"
+                className="button button--small button--primary"
+                onClick={() => {
+                  setSelectedId(null);
+                  onEnterSettlement(selected.id);
+                }}
+              >
+                {t.enterCastle}
+              </button>
+              {route && same(routeTarget, selected.position) && (
+                <button type="button" className="button button--small" disabled={walking} onClick={() => startWalk(route)}>
+                  {t.leadHero}
+                </button>
+              )}
+            </div>
+          </section>
+        )}
         <HeroCard view={view} />
         <CellInfo view={view} cell={hovered} route={hoverRoute} planned={same(hovered, routeTarget) && route !== null} />
         <TurnReportPanel report={lastReport} settlementId={settlementId} describeTask={describeTask} />
@@ -458,8 +509,8 @@ function HeroCard({ view }: { view: WorldView }) {
       </div>
       <h3 className="section-title">{t.army}</h3>
       <ul className="army-list">
-        {army?.stacks?.map((stack) => (
-          <li key={stack.unitTypeId}>
+        {army?.stacks?.map((stack, index) => (
+          <li key={`${stack.unitTypeId}-${index}`}>
             {strings.units[stack.unitTypeId] ?? stack.unitTypeId}: {stack.count}{' '}
             <span className="note">
               ({t.morale} {stack.morale})

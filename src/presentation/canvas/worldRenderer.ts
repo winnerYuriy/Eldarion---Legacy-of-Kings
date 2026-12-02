@@ -73,6 +73,8 @@ export interface FrameInput {
   readonly fog: FogPainter | null;
   readonly sprites: SpriteSheet;
   readonly hovered: GridPosition | null;
+  /** Вибраний замок (перший клік по ньому). */
+  readonly selected: GridPosition | null;
   readonly reachable: ReadonlyMap<string, number>;
   /** Прокладений маршрут героя (показується, доки герой стоїть). */
   readonly route: RouteDraw | null;
@@ -103,7 +105,7 @@ export interface HeroDraw {
 }
 
 export function renderFrame(ctx: CanvasRenderingContext2D, input: FrameInput): void {
-  const { view, T, camera, terrain, fog, sprites, hovered, reachable, route, hero, time, still, pixelRatio } = input;
+  const { view, T, camera, terrain, fog, sprites, hovered, selected, reachable, route, hero, time, still, pixelRatio } = input;
   const worldW = view.width * T;
   const worldH = view.height * T;
 
@@ -219,6 +221,18 @@ export function renderFrame(ctx: CanvasRenderingContext2D, input: FrameInput): v
   if (fog && sw > 0 && sh > 0) {
     const k = fog.scale;
     ctx.drawImage(fog.layer, sx * k, sy * k, sw * k, sh * k, sx, sy, sw, sh);
+  }
+
+  if (selected) {
+    // Вибраний замок: золота рамка, що м'яко пульсує.
+    const pulse = still ? 1 : 0.75 + 0.25 * Math.sin(time / 260);
+    ctx.save();
+    ctx.strokeStyle = `rgba(243,213,140,${pulse.toFixed(3)})`;
+    ctx.lineWidth = 3;
+    ctx.shadowColor = 'rgba(243,213,140,.8)';
+    ctx.shadowBlur = 10;
+    ctx.strokeRect(selected.x * T - T * 0.45, selected.y * T - T * 0.45, T * 1.9, T * 1.9);
+    ctx.restore();
   }
 
   if (hovered) {

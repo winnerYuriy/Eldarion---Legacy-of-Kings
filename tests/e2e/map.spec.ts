@@ -222,3 +222,43 @@ test.describe('глобальна карта 48 × 36 (Етап 4)', () => {
     await expect(canvas(page)).toBeVisible();
   });
 });
+
+test.describe('замок на карті: вибір і вхід', () => {
+  let errors: string[];
+
+  test.beforeEach(async ({ page }) => {
+    errors = trackErrors(page);
+    await page.setViewportSize({ width: 1366, height: 768 });
+  });
+
+  test.afterEach(() => {
+    expect(errors).toEqual([]);
+  });
+
+  test('перший клік вибирає замок, другий — відкриває поселення', async ({ page }) => {
+    await startCampaign(page);
+    await clickCell(page, 6, 18);
+    await expect(canvas(page)).toHaveAttribute('data-selected', 'fort_ashford');
+    await expect(page.locator('[data-panel=castle]')).toContainText('Ешфорд');
+    await expect(page.getByRole('tab', { name: /Карта/ })).toHaveAttribute('aria-selected', 'true');
+
+    await clickCell(page, 6, 18);
+    await expect(page.getByRole('tab', { name: /Поселення/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('[data-slot=slot-1]')).toHaveAccessibleName('Слот 1: Ратуша');
+  });
+
+  test('клік деінде знімає вибір; герой поза замком повертається кнопкою «Вести героя сюди»', async ({ page }) => {
+    await startCampaign(page);
+    await walkTo(page, 9, 18);
+    await clickCell(page, 6, 18);
+    await expect(canvas(page)).toHaveAttribute('data-selected', 'fort_ashford');
+    await expect(canvas(page)).toHaveAttribute('data-route', '6,18');
+
+    await page.locator('[data-panel=castle]').getByRole('button', { name: 'Вести героя сюди' }).click();
+    await expect(canvas(page)).toHaveAttribute('data-hero', '6,18', { timeout: 10_000 });
+
+    await clickCell(page, 7, 20);
+    await expect(canvas(page)).toHaveAttribute('data-selected', '');
+    await expect(page.locator('[data-panel=castle]')).toHaveCount(0);
+  });
+});
