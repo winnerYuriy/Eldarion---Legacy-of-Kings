@@ -2,6 +2,7 @@ import { strings } from '../../config/content/strings.uk';
 import type { BattleStackView, BattleView } from '../../application/queries/battleView';
 import type { BattleLogEntry } from '../../domain/battle/battle';
 import { unitName } from '../settlement/armyFormat';
+import { UnitArt } from '../ui/UnitArt';
 import { Window } from '../ui/Window';
 
 const t = strings.battle;
@@ -11,15 +12,6 @@ interface BattlePanelProps {
   /** Надсилає команду битви; false — домен відмовив (повідомлення показує екран кампанії). */
   run: (command: Record<string, unknown>) => boolean;
 }
-
-const UNIT_ICONS: Record<string, string> = {
-  militia: '🪓',
-  spearman: '🔱',
-  archer: '🏹',
-  swordsman: '⚔️',
-  crossbowman: '🎯',
-  shieldbearer: '🛡️',
-};
 
 function stackLabel(stack: BattleStackView): string {
   return `${unitName(stack.unitTypeId)} ${stack.count}`;
@@ -115,7 +107,7 @@ export function BattlePanel({ view, run }: BattlePanelProps) {
               data-stack={occupant.id}
               data-side={occupant.side}
             >
-              <span className="battle-token__icon" aria-hidden="true">{UNIT_ICONS[occupant.unitTypeId] ?? '⚑'}</span>
+              <UnitArt className="battle-token__art" unitTypeId={occupant.unitTypeId} ownerId={occupant.ownerId} mirrored={occupant.side === 'defender'} />
               <span className="battle-token__count">{occupant.count}</span>
               {occupant.defending && <span className="battle-token__badge" aria-hidden="true">🛡</span>}
               {occupant.shaken && <span className="battle-token__badge battle-token__badge--left" aria-hidden="true">⚠</span>}
@@ -161,9 +153,10 @@ export function BattlePanel({ view, run }: BattlePanelProps) {
           <h2 id="battle-unit-title" className="panel__title">{t.selected}</h2>
           {selected ? (
             <>
-              <p className="build-option__name">
-                {UNIT_ICONS[selected.unitTypeId]} {stackLabel(selected)}
-              </p>
+              <div className="battle-unit__figure">
+                <UnitArt className="battle-unit__art" unitTypeId={selected.unitTypeId} ownerId={selected.ownerId} />
+              </div>
+              <p className="build-option__name">{stackLabel(selected)}</p>
               <p>
                 {t.hp}: {selected.hp}/{selected.maxHp} · {t.morale}: {selected.morale}
                 {selected.shaken && ` (${t.shaken})`}

@@ -76,3 +76,25 @@ export async function preloadAssets(
     ),
   );
 }
+
+/**
+ * Зображення юнітів (docs/ART_INVENTORY.md §2): `public/assets/images/units/<id>.webp`.
+ * Для армій інших власників — свій набір із префіксом (розбійники — `bandit_`).
+ * Юніт без зображення показується значком.
+ */
+const UNIT_ART = new Set([
+  'militia',
+  'spearman',
+  'archer',
+  'swordsman',
+  'shieldbearer',
+  'bandit_militia',
+  'bandit_spearman',
+  'bandit_archer',
+]);
+const OWNER_ART_PREFIX: Readonly<Record<string, string>> = { bandits: 'bandit_' };
+
+export function unitArtUrl(unitTypeId: string, ownerId?: string): string | null {
+  const id = `${(ownerId && OWNER_ART_PREFIX[ownerId]) ?? ''}${unitTypeId}`;
+  return UNIT_ART.has(id) ? `${base}assets/images/units/${id}.webp` : null;
+}

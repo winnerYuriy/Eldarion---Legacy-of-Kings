@@ -98,6 +98,12 @@ test.describe('покрокові битви (Етап 6)', () => {
     // Розстановка: нападник ліворуч, захисник праворуч.
     await expect(battle(page).locator('[data-cell="0,0"] [data-stack]')).toHaveAttribute('data-side', 'attacker');
     await expect(battle(page).locator('[data-cell="11,0"] [data-stack]')).toHaveAttribute('data-side', 'defender');
+    // Зображення: військо героя — своє, розбійники — свій набір, віддзеркалений до нападника.
+    await expect(battle(page).locator('[data-cell="0,0"] [data-unit-art]')).toHaveAttribute('src', /units\/spearman\.webp$/);
+    const enemyArt = battle(page).locator('[data-cell="11,0"] [data-unit-art]');
+    await expect(enemyArt).toHaveAttribute('src', /units\/bandit_militia\.webp$/);
+    await expect(enemyArt).toHaveClass(/unit-art--mirrored/);
+    await expect.poll(() => enemyArt.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 
     // Рух: 1 очко дії з 2; ворог ходить сам, коли настає його черга.
     await battle(page).getByRole('button', { name: 'Рух сюди: 3, 1' }).click();

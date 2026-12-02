@@ -1,5 +1,6 @@
 import { strings } from '../../config/content/strings.uk';
 import type { ArmyView, StackView } from '../../application/queries/settlementView';
+import { UnitArt } from '../ui/UnitArt';
 import { unitName } from './armyFormat';
 
 const t = strings.army;
@@ -26,7 +27,8 @@ function StackList({
     <ul className="stack-list">
       {stacks.map((stack) => (
         <li key={stack.id} className="stack-list__item" data-stack={stack.id}>
-          <span>
+          <span className="stack-list__unit">
+            <UnitArt className="unit-avatar" unitTypeId={stack.unitTypeId} />
             {unitName(stack.unitTypeId)}: <strong>{stack.count}</strong>{' '}
             <span className="note" title={t.morale}>
               · ✊ {stack.morale}

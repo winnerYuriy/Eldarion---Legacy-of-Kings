@@ -21,6 +21,7 @@ import {
 import { costText } from '../settlement/format';
 import { TurnReportPanel, type CompletedTask } from '../settlement/SidePanels';
 import { Minimap } from './Minimap';
+import { UnitArt } from '../ui/UnitArt';
 
 const t = strings.map;
 const DRAG_THRESHOLD = 7;
@@ -506,7 +507,8 @@ function HeroCard({ view }: { view: WorldView }) {
       <h3 className="section-title">{t.army}</h3>
       <ul className="army-list">
         {army?.stacks?.map((stack, index) => (
-          <li key={`${stack.unitTypeId}-${index}`}>
+          <li key={`${stack.unitTypeId}-${index}`} className="army-list__item">
+            <UnitArt className="unit-avatar" unitTypeId={stack.unitTypeId} />
             {strings.units[stack.unitTypeId] ?? stack.unitTypeId}: {stack.count}{' '}
             <span className="note">
               ({t.morale} {stack.morale})

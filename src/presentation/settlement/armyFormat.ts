@@ -9,3 +9,17 @@ export function scaleCost(cost: ResourceBundle, count: number): ResourceBundle {
 export function unitName(unitTypeId: string): string {
   return strings.units[unitTypeId] ?? unitTypeId;
 }
+
+const UNIT_ICONS: Readonly<Record<string, string>> = {
+  militia: '🪓',
+  spearman: '🔱',
+  archer: '🏹',
+  swordsman: '⚔️',
+  crossbowman: '🎯',
+  shieldbearer: '🛡️',
+};
+
+/** Значок юніта — там, де немає зображення. */
+export function unitIcon(unitTypeId: string): string {
+  return UNIT_ICONS[unitTypeId] ?? '⚑';
+}

@@ -9,6 +9,7 @@ import {
 } from '../../application/queries/settlementView';
 import { scaleCost, unitName } from './armyFormat';
 import { Window } from '../ui/Window';
+import { UnitArt } from '../ui/UnitArt';
 import { buildingIcon, buildingName, costText } from './format';
 import { Stepper } from './Stepper';
 
@@ -55,6 +56,7 @@ export function WorkshopWindow({ workshop, army, run, onClose }: WorkshopWindowP
                   className={`build-option${option.available ? '' : ' build-option--blocked'}`}
                   data-unit={option.unitTypeId}
                 >
+                  <UnitArt className="unit-figure" unitTypeId={option.unitTypeId} />
                   <div className="build-option__info">
                     <p className="build-option__name">{name}</p>
                     <p className="unit-stats">

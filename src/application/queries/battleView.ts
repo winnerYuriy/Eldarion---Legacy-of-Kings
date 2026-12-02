@@ -24,6 +24,8 @@ export interface BattleStackView {
   readonly id: Id;
   readonly side: BattleSide;
   readonly own: boolean;
+  /** Власник армії загону (для зображень і підписів). */
+  readonly ownerId: Id;
   readonly unitTypeId: Id;
   readonly count: number;
   readonly initialCount: number;
@@ -123,6 +125,7 @@ export function getBattleView(state: GameState, config: GameConfig): BattleView 
       id: stack.id,
       side: stack.side,
       own,
+      ownerId: battle.sides[stack.side].ownerId,
       unitTypeId: stack.unitTypeId,
       count: countOf(stack, config),
       initialCount: stack.initialCount,
