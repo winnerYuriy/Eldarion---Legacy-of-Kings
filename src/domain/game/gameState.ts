@@ -7,6 +7,7 @@ import { heroNameSchema, heroSchema, type Hero } from '../hero/hero';
 import { createInitialSettlement } from '../settlement/initialSettlement';
 import { settlementSchema, type Settlement } from '../settlement/settlement';
 import { idSchema, nonNegativeIntSchema, positiveIntSchema, type Id } from '../shared/schema';
+import { exploredSchema, revealAround, unexplored } from '../world/fog';
 import { worldStateSchema } from '../world/world';
 
 /** Поточна версія формату стану (TECHNICAL_DESIGN.md §12). */
@@ -23,6 +24,8 @@ export const gameStateSchema = z.object({
   turn: positiveIntSchema,
   activePlayerId: idSchema,
   world: worldStateSchema,
+  /** Туман війни (I-24): розвідані клітини гравця `activePlayerId`, рядок «0»/«1» по клітинах. */
+  explored: exploredSchema,
   heroes: z.array(heroSchema),
   armies: z.array(armySchema),
   settlements: z.array(settlementSchema),
@@ -94,11 +97,13 @@ export function createInitialGameState(config: GameConfig, options: NewGameOptio
       : [],
   );
 
+  const world = buildWorld(scenario);
   return {
     schemaVersion: GAME_STATE_SCHEMA_VERSION,
     turn: 1,
     activePlayerId: scenario.playerId,
-    world: buildWorld(scenario),
+    world,
+    explored: revealAround(unexplored(world), world, [settlement.position], config.world.startVisionRadius),
     heroes: [hero],
     armies: [playerArmy, ...guards],
     settlements: [settlement],

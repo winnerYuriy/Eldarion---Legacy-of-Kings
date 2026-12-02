@@ -8,6 +8,16 @@ export interface GameSessionSnapshot {
   readonly state: GameState;
   /** Звіт останнього завершеного ходу; null — ще жодного ходу не завершено. */
   readonly lastReport: TurnReport | null;
+  /** Результат останнього автозбереження: для якого ходу й чи вдалося; null — ще не було. */
+  readonly lastAutosave: { readonly turn: number; readonly ok: boolean } | null;
+}
+
+export interface GameSessionOptions {
+  /**
+   * Автозбереження після кожного успішного «Завершити хід» (I-24): отримує стан
+   * на початку нового ходу; повертає, чи вдалося зберегти.
+   */
+  readonly autosave?: (state: GameState) => boolean;
 }
 
 /**
@@ -23,11 +33,21 @@ export interface GameSession {
   readonly config: GameConfig;
 }
 
+/** Збій сховища не має зупиняти гру: хід уже завершено, збереження лише не вдалося. */
+function safely(save: () => boolean): boolean {
+  try {
+    return save();
+  } catch {
+    return false;
+  }
+}
+
 export function createGameSession(
   config: GameConfig,
   initialState: GameState = createInitialGameState(config),
+  options: GameSessionOptions = {},
 ): GameSession {
-  let snapshot: GameSessionSnapshot = { state: initialState, lastReport: null };
+  let snapshot: GameSessionSnapshot = { state: initialState, lastReport: null, lastAutosave: null };
   const listeners = new Set<() => void>();
   const publish = (next: GameSessionSnapshot) => {
     snapshot = next;
@@ -49,7 +69,9 @@ export function createGameSession(
     endTurn() {
       const result = endPlayerTurn(snapshot.state, config);
       if (!result.ok) return result;
-      publish({ state: result.value.state, lastReport: result.value.report });
+      const state = result.value.state;
+      const lastAutosave = options.autosave ? { turn: state.turn, ok: safely(() => options.autosave?.(state) ?? false) } : snapshot.lastAutosave;
+      publish({ state, lastReport: result.value.report, lastAutosave });
       return { ok: true, value: result.value.report };
     },
   };

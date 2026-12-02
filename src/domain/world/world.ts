@@ -66,6 +66,10 @@ export const worldRulesSchema = z.object({
    * до `medium` — «загін», більше — «велике військо».
    */
   armySizeThresholds: z.object({ small: positiveIntSchema, medium: positiveIntSchema }),
+  /** Туман війни (I-24): скільки клітин навколо себе розвідує армія гравця на кожному кроці. */
+  visionRadius: positiveIntSchema,
+  /** Розвідане на старті коло навколо головного поселення. */
+  startVisionRadius: positiveIntSchema,
 });
 
 export type ArmySizeEstimate = 'small' | 'medium' | 'large';

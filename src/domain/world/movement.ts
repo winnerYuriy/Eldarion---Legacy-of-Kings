@@ -3,12 +3,23 @@ import { findArmy, movementAllowance, type GameState } from '../game/gameState';
 import { domainError } from '../shared/errors';
 import { fail, ok, type Result } from '../shared/result';
 import type { GridPosition, Id } from '../shared/schema';
+import { isExplored, revealAround, unexploredKeys } from './fog';
 import { pathTo, reachableCells, type ReachableCell } from './pathfinding';
 import { enterCost, findObjectAt, inBounds, neighbors, positionKey, samePosition, tileAt } from './world';
 
-/** Клітини з чужими арміями: увійти можна лише через битву (Етап 6). */
+/**
+ * Клітини, куди армія власника не йде: з чужими арміями (лише через битву, Етап 6)
+ * і — для гравця — нерозвідані (туман війни, I-24).
+ */
 export function blockedCellsFor(state: GameState, ownerId: Id): Set<string> {
-  return new Set(state.armies.filter((a) => a.ownerId !== ownerId).map((a) => positionKey(a.position)));
+  const blocked = ownerId === state.activePlayerId ? unexploredKeys(state.explored, state.world) : new Set<string>();
+  for (const army of state.armies) if (army.ownerId !== ownerId) blocked.add(positionKey(army.position));
+  return blocked;
+}
+
+/** Чи бачить гравець клітину (розвідана). Для чужих власників туману немає. */
+function knows(state: GameState, ownerId: Id, position: GridPosition): boolean {
+  return ownerId !== state.activePlayerId || isExplored(state.explored, state.world, position);
 }
 
 /** Досяжні клітини армії на поточний хід — для перевірки ходу й підсвічування на карті. */
@@ -36,6 +47,7 @@ export function moveArmy(state: GameState, armyId: Id, target: GridPosition, con
   if (army.stationary) return fail(domainError('ARMY_STATIONARY', { armyId }));
   if (!inBounds(state.world, target)) return fail(domainError('OUT_OF_BOUNDS', { target }));
   if (samePosition(army.position, target)) return fail(domainError('ALREADY_THERE', { target }));
+  if (!knows(state, army.ownerId, target)) return fail(domainError('UNEXPLORED', { target }));
 
   const enemy = state.armies.find((a) => a.ownerId !== army.ownerId && samePosition(a.position, target));
   if (enemy) {
@@ -54,10 +66,15 @@ export function moveArmy(state: GameState, armyId: Id, target: GridPosition, con
 
   const object = findObjectAt(state.world, target);
   const capture = object && object.ownerId !== army.ownerId && object.guardArmyId === null ? object : null;
+  const path = pathTo(reachable, target);
+  // Армія гравця розвідує місцевість на кожному кроці шляху (I-24).
+  const explored =
+    army.ownerId === state.activePlayerId ? revealAround(state.explored, state.world, path, config.world.visionRadius) : state.explored;
 
   return ok({
     state: {
       ...state,
+      explored,
       armies: state.armies.map((a) =>
         a.id === armyId
           ? { ...a, position: { ...target }, movementRemaining: a.movementRemaining - destination.cost }
@@ -70,7 +87,7 @@ export function moveArmy(state: GameState, armyId: Id, target: GridPosition, con
           }
         : state.world,
     },
-    path: pathTo(reachable, target),
+    path,
     cost: destination.cost,
     capturedObjectId: capture?.id ?? null,
   });
@@ -113,7 +130,7 @@ export function createRoutePlanner(
   const allowance = movementAllowance(army, state.heroes, config);
 
   return (target) => {
-    if (!inBounds(state.world, target) || samePosition(army.position, target)) return null;
+    if (!inBounds(state.world, target) || samePosition(army.position, target) || !knows(state, army.ownerId, target)) return null;
     const enemy = state.armies.find((a) => a.ownerId !== army.ownerId && samePosition(a.position, target));
 
     let destination: GridPosition | null = target;

@@ -23,7 +23,7 @@ interface MinimapProps {
   onJump: (worldX: number, worldY: number) => void;
 }
 
-/** Мінімапа (як у «Богатирях»): уся карта, об'єкти, герой і рамка видимої області. */
+/** Мінімапа (як у «Богатирях»): розвідана частина карти, об'єкти, герой і рамка видимої області. */
 export function Minimap({ view, camera, T, onJump }: MinimapProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [width, setWidth] = useState(0);
@@ -59,6 +59,10 @@ export function Minimap({ view, camera, T, onJump }: MinimapProps) {
       ctx.fillStyle = color;
       ctx.fillRect((x + 0.5 - size / 2) * scale, (y + 0.5 - size / 2) * scale, size * scale, size * scale);
     };
+    ctx.fillStyle = '#1b2330';
+    for (let i = 0; i < view.width * view.height; i++) {
+      if (view.explored[i] !== '1') ctx.fillRect((i % view.width) * scale, Math.floor(i / view.width) * scale, scale + 0.5, scale + 0.5);
+    }
     for (const s of view.settlements) mark(s.position.x, s.position.y, s.owner === 'player' ? '#3c6fd8' : '#b8562e', 2.4);
     for (const o of view.objects) mark(o.position.x, o.position.y, o.owner === 'player' ? '#3c6fd8' : o.owner === 'enemy' ? '#b8562e' : '#f4efe0', 1.6);
     if (view.hero) {

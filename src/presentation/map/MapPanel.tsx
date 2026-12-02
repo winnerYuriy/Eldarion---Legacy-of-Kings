@@ -4,6 +4,7 @@ import type { RoutePlanView, WorldView } from '../../application/queries/worldVi
 import type { TurnReport } from '../../application/turn/endTurn';
 import type { GridPosition } from '../../domain/shared/schema';
 import { loadMapSprites, type SpriteSheet } from '../canvas/sprites';
+import { createFogPainter, type FogPainter } from '../canvas/fog';
 import { paintTerrain } from '../canvas/terrainPainter';
 import {
   cameraCenteredOn,
@@ -28,6 +29,7 @@ const KEY_PAN_TILES = 2;
 const STEP_MS = 150;
 
 const same = (a: GridPosition | null | undefined, b: GridPosition | null | undefined) => !!a && !!b && a.x === b.x && a.y === b.y;
+const explored = (view: WorldView, cell: GridPosition) => view.explored[cell.y * view.width + cell.x] === '1';
 
 /** «2 ходи», «5 ходів». */
 function turnsText(n: number): string {
@@ -91,6 +93,7 @@ export function MapPanel({
   const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, viewW: 0, viewH: 0 });
   const [sprites, setSprites] = useState<SpriteSheet | null>(null);
   const [terrain, setTerrain] = useState<{ canvas: HTMLCanvasElement; pixelRatio: number } | null>(null);
+  const [fog, setFog] = useState<FogPainter | null>(null);
   const [hovered, setHovered] = useState<GridPosition | null>(null);
   const drag = useRef<{ id: number; x: number; y: number; camX: number; camY: number; moved: boolean } | null>(null);
   // Гравець сам зсунув огляд — тоді зміна розміру вікна вже не повертає камеру на героя.
@@ -139,6 +142,7 @@ export function MapPanel({
   useEffect(() => {
     if (!sprites) return;
     const handle = window.setTimeout(() => {
+      setFog(createFogPainter(view.width, view.height, T));
       setTerrain(
         paintTerrain(
           { width: view.width, height: view.height, tiles: view.tiles, occupied: new Set(occupiedKey.split(';')) },
@@ -187,8 +191,9 @@ export function MapPanel({
     const ph = Math.round(camera.viewH * ratio);
     if (canvas.width !== pw) canvas.width = pw;
     if (canvas.height !== ph) canvas.height = ph;
-    frame.current = { view, T, camera, terrain, sprites: sprites ?? new Map(), hovered, reachable, route: routeDraw, pixelRatio: ratio };
-  }, [view, T, camera, terrain, sprites, hovered, reachable, routeDraw]);
+    fog?.update(view.explored);
+    frame.current = { view, T, camera, terrain, fog, sprites: sprites ?? new Map(), hovered, reachable, route: routeDraw, pixelRatio: ratio };
+  }, [view, T, camera, terrain, fog, sprites, hovered, reachable, routeDraw]);
 
   // Цикл кадрів: прапор має, кільце пульсує, вершник іде маршрутом, камера стежить за ним.
   useEffect(() => {
@@ -301,7 +306,7 @@ export function MapPanel({
     const plan = planRoute(cell);
     if (!plan) {
       onRouteTargetChange(null);
-      onNotice(t.noRoute);
+      onNotice(explored(view, cell) ? t.noRoute : t.unexplored);
       return;
     }
     if (plan.steps.length === 0 && plan.attack) {
@@ -360,6 +365,7 @@ export function MapPanel({
           data-cam-y={Math.round(camera.y)}
           data-ready={terrain ? 'true' : 'false'}
           data-walking={walking ? 'true' : 'false'}
+          data-hero={heroCell ? `${heroCell.x},${heroCell.y}` : ''}
           data-route={routeTarget ? `${routeTarget.x},${routeTarget.y}` : ''}
           onKeyDown={onKeyDown}
           onPointerDown={(event) => {
@@ -479,6 +485,16 @@ function CellInfo({ view, cell, route, planned }: { view: WorldView; cell: GridP
       <section className="panel" aria-labelledby="cell-title">
         <h2 id="cell-title" className="panel__title">{t.cellTitle}</h2>
         <p className="note">{t.cellHint}</p>
+      </section>
+    );
+  }
+  if (!explored(view, cell)) {
+    return (
+      <section className="panel" aria-labelledby="cell-title" data-panel="cell">
+        <h2 id="cell-title" className="panel__title">
+          {t.cellTitle} {cell.x}, {cell.y}
+        </h2>
+        <p className="note">{t.unexplored}</p>
       </section>
     );
   }

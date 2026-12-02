@@ -1,6 +1,7 @@
 import type { Allegiance, WorldView } from '../../application/queries/worldView';
 import type { GridPosition } from '../../domain/shared/schema';
 import type { MapSpriteId } from '../assets';
+import type { FogPainter } from './fog';
 import { drawHeroFigure } from './rider';
 import type { SpriteSheet } from './sprites';
 
@@ -68,6 +69,8 @@ export interface FrameInput {
   readonly T: number;
   readonly camera: Camera;
   readonly terrain: { readonly canvas: HTMLCanvasElement; readonly pixelRatio: number } | null;
+  /** Туман війни, уже оновлений для поточного розвіданого. */
+  readonly fog: FogPainter | null;
   readonly sprites: SpriteSheet;
   readonly hovered: GridPosition | null;
   readonly reachable: ReadonlyMap<string, number>;
@@ -100,7 +103,7 @@ export interface HeroDraw {
 }
 
 export function renderFrame(ctx: CanvasRenderingContext2D, input: FrameInput): void {
-  const { view, T, camera, terrain, sprites, hovered, reachable, route, hero, time, still, pixelRatio } = input;
+  const { view, T, camera, terrain, fog, sprites, hovered, reachable, route, hero, time, still, pixelRatio } = input;
   const worldW = view.width * T;
   const worldH = view.height * T;
 
@@ -200,8 +203,8 @@ export function renderFrame(ctx: CanvasRenderingContext2D, input: FrameInput): v
       y: hero.y + 0.5,
       draw: () =>
         drawHeroFigure(ctx, {
-          x: hero.x * T + T / 2 + (inTown ? T * 0.38 : 0),
-          y: hero.y * T + T * (inTown ? 1.12 : 0.86),
+          x: hero.x * T + T / 2 + (inTown ? T * 0.66 : 0),
+          y: hero.y * T + T * (inTown ? 1.22 : 0.86),
           T,
           face: hero.face,
           moving: hero.moving,
@@ -212,6 +215,11 @@ export function renderFrame(ctx: CanvasRenderingContext2D, input: FrameInput): v
     });
   }
   items.sort((a, b) => a.y - b.y).forEach((item) => item.draw());
+
+  if (fog && sw > 0 && sh > 0) {
+    const k = fog.scale;
+    ctx.drawImage(fog.layer, sx * k, sy * k, sw * k, sh * k, sx, sy, sw, sh);
+  }
 
   if (hovered) {
     ctx.strokeStyle = reachable.has(`${hovered.x},${hovered.y}`) ? '#f3d58c' : 'rgba(255,248,220,.75)';

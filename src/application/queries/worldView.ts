@@ -3,6 +3,7 @@ import type { ResourceType } from '../../domain/economy/resources';
 import { movementAllowance, type GameState } from '../../domain/game/gameState';
 import type { HeroSkill } from '../../domain/hero/hero';
 import type { GridPosition, Id } from '../../domain/shared/schema';
+import { isExplored } from '../../domain/world/fog';
 import { createRoutePlanner, reachableForArmy } from '../../domain/world/movement';
 import { estimateArmySize, type ArmySizeEstimate, type TerrainType } from '../../domain/world/world';
 import { armySize } from '../../domain/army/army';
@@ -61,6 +62,9 @@ export interface WorldView {
   readonly width: number;
   readonly height: number;
   readonly tiles: readonly { readonly terrain: TerrainType; readonly road: boolean }[];
+  /** Туман війни (I-24): «1» — клітина розвідана, index = y * width + x. */
+  readonly explored: string;
+  /** Об'єкти, армії й чужі поселення — лише на розвіданих клітинах. */
   readonly objects: readonly WorldObjectView[];
   readonly armies: readonly ArmyView[];
   readonly settlements: readonly { readonly id: Id; readonly name: string; readonly position: GridPosition; readonly owner: Allegiance }[];
@@ -74,6 +78,7 @@ export function getWorldView(state: GameState, config: GameConfig): WorldView {
   const allegiance = (ownerId: Id | null): Allegiance =>
     ownerId === null ? 'neutral' : ownerId === player ? 'player' : 'enemy';
 
+  const seen = (position: GridPosition) => isExplored(state.explored, state.world, position);
   const hero = state.heroes.find((h) => h.ownerId === player);
   const heroArmy = hero?.armyId ? state.armies.find((a) => a.id === hero.armyId) : undefined;
 
@@ -95,7 +100,8 @@ export function getWorldView(state: GameState, config: GameConfig): WorldView {
     width: state.world.width,
     height: state.world.height,
     tiles: state.world.tiles,
-    objects: state.world.objects.map((object) => {
+    explored: state.explored,
+    objects: state.world.objects.filter((object) => seen(object.position)).map((object) => {
       const definition = findWorldObjectDefinition(config, object.definitionId);
       const guard = object.guardArmyId === null ? undefined : state.armies.find((a) => a.id === object.guardArmyId);
       return {
@@ -109,7 +115,7 @@ export function getWorldView(state: GameState, config: GameConfig): WorldView {
         income: definition?.income ?? null,
       };
     }),
-    armies: state.armies.map((army) => {
+    armies: state.armies.filter((army) => army.ownerId === player || seen(army.position)).map((army) => {
       const owner = allegiance(army.ownerId);
       const armyHero = army.heroId === null ? undefined : state.heroes.find((h) => h.id === army.heroId);
       return {
@@ -122,7 +128,7 @@ export function getWorldView(state: GameState, config: GameConfig): WorldView {
         sizeEstimate: owner === 'player' ? null : estimateArmySize(armySize(army), config.world),
       };
     }),
-    settlements: state.settlements.map((s) => ({ id: s.id, name: s.name, position: s.position, owner: allegiance(s.ownerId) })),
+    settlements: state.settlements.filter((s) => s.ownerId === player || seen(s.position)).map((s) => ({ id: s.id, name: s.name, position: s.position, owner: allegiance(s.ownerId) })),
     hero:
       hero && heroArmy
         ? {

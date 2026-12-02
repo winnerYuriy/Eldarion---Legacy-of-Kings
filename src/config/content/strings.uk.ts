@@ -75,9 +75,13 @@ export const strings = {
   continueGame: {
     slotLabel: 'Слот',
     emptySlot: 'Порожній слот',
-    noSaves: 'Збережених ігор ще немає.',
+    noSaves: 'Збережених ігор ще немає. Гра зберігається сама після кожного «Завершити хід».',
     load: 'Завантажити',
-    devNote: 'Збереження та завантаження з\'являться на Етапі 8 роадмапу.',
+    autosaveLabel: 'Авто',
+    autosaveTitle: 'Автозбереження',
+    turn: 'хід',
+    corrupted: 'Автозбереження пошкоджене — завантажити його не вдасться.',
+    devNote: 'Ручні слоти збереження з\'являться на Етапі 8 роадмапу.',
   },
 
   settings: {
@@ -157,6 +161,9 @@ export const strings = {
   } as Record<string, { name: string; icon: string; description: string }>,
 
   campaign: {
+    autosaved: 'Збережено',
+    autosavedHint: 'Гру автоматично збережено після завершення ходу',
+    autosaveFailed: 'Не вдалося зберегти гру — сховище браузера недоступне або переповнене',
     mapTab: 'Карта',
     settlementTab: 'Поселення',
     viewsLabel: 'Вигляд',
@@ -189,6 +196,7 @@ export const strings = {
     clickToPlan: 'Клацніть, щоб прокласти шлях',
     clickToGo: 'Клацніть ще раз — герой рушить',
     noRoute: 'Сюди не пройти',
+    unexplored: 'Невідомі землі. Підійдіть ближче, щоб розвідати.',
     noMovementLeft: 'Цього ходу руху вже не лишилося — решту шляху герой пройде наступного ходу.',
     tired: 'Герой утомився. Решту шляху пройде наступного ходу.',
     turnForms: ['хід', 'ходи', 'ходів'] as const,
@@ -297,6 +305,7 @@ export const strings = {
     RESOURCE_NOT_TRADABLE: 'Цим ресурсом не торгують',
     NOT_ENOUGH_MOVEMENT: 'Не вистачає очок руху',
     TERRAIN_IMPASSABLE: 'Сюди не пройти',
+    UNEXPLORED: 'Невідомі землі — спершу розвідайте їх',
     BATTLE_REQUIRED: "Тут ворожа армія — бій з'явиться на Етапі 6",
     ALREADY_THERE: 'Армія вже тут',
     OUT_OF_BOUNDS: 'За межами карти',

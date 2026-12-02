@@ -1351,3 +1351,7 @@ kbd {
     transition-duration: 1ms !important;
   }
 }
+
+/* Позначка автозбереження в шапці кампанії */
+.autosave { color: var(--c-text-muted); }
+.autosave--failed { color: #e08a5c; }

@@ -1,16 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { testConfig } from '../../../tests/fixtures/config';
 import { deepFreeze } from '../../../tests/fixtures/deepFreeze';
+import { revealAll } from '../../../tests/fixtures/fog';
 import { createInitialGameState, findArmy, type GameState } from '../game/gameState';
 import { heroNameSchema } from '../hero/hero';
 import type { Result } from '../shared/result';
+import { isExplored } from './fog';
 import { createRoutePlanner, moveArmy, reachableForArmy } from './movement';
 import { reachableCells } from './pathfinding';
 import { enterCost, findObject, neighbors, tileAt } from './world';
 
 const config = testConfig();
 const ARMY = 'army-player';
-const initial = (): GameState => deepFreeze(createInitialGameState(config));
+/** Тести руху — без туману війни; туман перевіряється окремо. */
+const initial = (): GameState => deepFreeze(revealAll(createInitialGameState(config)));
+const fogged = (): GameState => deepFreeze(createInitialGameState(config));
 
 function value<T>(result: Result<T>): T {
   if (!result.ok) throw new Error(JSON.stringify(result.errors));
@@ -182,6 +186,36 @@ describe('createRoutePlanner (багатоходові маршрути)', () =>
     expect(planner()({ x: 60, y: 2 })).toBeNull();
     expect(planner()({ x: 6, y: 18 })).toBeNull();
     expect(createRoutePlanner(initial(), 'guard-iron_mine', config)).toBeNull();
+  });
+});
+
+describe('туман війни (I-24)', () => {
+  it('на старті розвідано коло 7 навколо фортеці', () => {
+    const { explored, world } = fogged();
+    expect(isExplored(explored, world, { x: 6, y: 18 })).toBe(true);
+    expect(isExplored(explored, world, { x: 13, y: 18 })).toBe(true);
+    expect(isExplored(explored, world, { x: 6, y: 25 })).toBe(true);
+    expect(isExplored(explored, world, { x: 14, y: 18 })).toBe(false);
+    expect(isExplored(explored, world, { x: 10, y: 28 })).toBe(false);
+  });
+
+  it('у нерозвідане не можна піти й прокласти маршрут', () => {
+    expect(code(moveArmy(fogged(), ARMY, { x: 10, y: 28 }, config))).toBe('UNEXPLORED');
+    expect(createRoutePlanner(fogged(), ARMY, config)!({ x: 20, y: 18 })).toBeNull();
+    expect(reachableForArmy(fogged(), ARMY, config).has('14,18')).toBe(false);
+  });
+
+  it('армія розвідує коло 5 навколо кожної клітини шляху; розвідане не зникає', () => {
+    const moved = value(moveArmy(fogged(), ARMY, { x: 6, y: 25 }, config)).state;
+    expect(isExplored(moved.explored, moved.world, { x: 10, y: 28 })).toBe(true);
+    expect(isExplored(moved.explored, moved.world, { x: 6, y: 30 })).toBe(true);
+    expect(isExplored(moved.explored, moved.world, { x: 6, y: 18 })).toBe(true);
+    // Тепер до каменю можна піти.
+    expect(moveArmy(moved, ARMY, { x: 10, y: 28 }, config).ok).toBe(true);
+  });
+
+  it('чужі армії туману не мають', () => {
+    expect(code(moveArmy(fogged(), 'guard-iron_mine', { x: 28, y: 13 }, config))).toBe('ARMY_STATIONARY');
   });
 });
 

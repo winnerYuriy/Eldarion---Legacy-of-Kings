@@ -43,6 +43,7 @@ export type DomainErrorCode =
   | 'OUT_OF_BOUNDS'
   | 'ALREADY_THERE'
   | 'TERRAIN_IMPASSABLE'
+  | 'UNEXPLORED'
   | 'NOT_ENOUGH_MOVEMENT'
   | 'BATTLE_REQUIRED'
   // Стан гри та команди

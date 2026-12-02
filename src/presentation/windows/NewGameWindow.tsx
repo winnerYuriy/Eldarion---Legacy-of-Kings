@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { strings } from '../../config/content/strings.uk';
 import { HERO_NAME_MAX_LENGTH, heroNameSchema } from '../../domain/hero/hero';
 import { IMAGES } from '../assets';
-import { startNewGameSession, useGameConfig } from '../state/gameSessionStore';
+import { startNewGameSession, useGameConfig, useSaveStore } from '../state/gameSessionStore';
 import { useUiStore } from '../state/uiStore';
 import { Window } from '../ui/Window';
 
@@ -10,6 +10,7 @@ export function NewGameWindow() {
   const closeWindow = useUiStore((state) => state.closeWindow);
   const startCampaign = useUiStore((state) => state.startCampaign);
   const config = useGameConfig();
+  const saveStore = useSaveStore();
   const [heroName, setHeroName] = useState(config.scenario.hero.defaultName);
   const nameId = useId();
   const hintId = useId();
@@ -18,7 +19,7 @@ export function NewGameWindow() {
 
   const start = () => {
     if (!nameValid) return;
-    startNewGameSession(config, { heroName });
+    startNewGameSession(config, { heroName }, saveStore);
     startCampaign();
   };
 

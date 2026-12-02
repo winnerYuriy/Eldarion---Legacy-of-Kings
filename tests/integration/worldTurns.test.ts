@@ -3,13 +3,14 @@ import { createHeroRoutePlanner, getWorldView } from '../../src/application/quer
 import { createGameSession } from '../../src/application/session/gameSession';
 import { createInitialGameState, gameStateSchema } from '../../src/domain/game/gameState';
 import { loadGameConfig } from '../../src/infrastructure/config/loadGameConfig';
+import { revealAll } from '../fixtures/fog';
 
 const config = loadGameConfig();
 const ARMY = 'army-player';
 
 describe('глобальна карта через сесію гри (MVP_ROADMAP.md Етап 4)', () => {
   it('рух → захоплення джерела → дохід і відновлення руху з новим ходом', () => {
-    const session = createGameSession(config);
+    const session = createGameSession(config, revealAll(createInitialGameState(config)));
     const snapshot = () => session.getSnapshot().state;
 
     expect(session.execute({ type: 'MoveArmy', armyId: ARMY, x: 10, y: 28 }).ok).toBe(true);
@@ -74,7 +75,7 @@ describe('глобальна карта через сесію гри (MVP_ROADMA
   });
 
   it('модель карти: склад чужих армій прихований, досяжні клітини є', () => {
-    const view = getWorldView(createInitialGameState(config), config);
+    const view = getWorldView(revealAll(createInitialGameState(config)), config);
     expect(view.hero).toMatchObject({ name: 'Северин', movementRemaining: 12, movementAllowance: 12, position: { x: 6, y: 18 } });
     expect(view.armies.find((a) => a.id === 'guard-iron_mine')).toMatchObject({ owner: 'enemy', stacks: null, sizeEstimate: 'medium' });
     // Приблизний розмір охорони (I-23): 6 — невеликий загін, 12 — загін, 26 — велике військо.
@@ -102,7 +103,7 @@ describe('глобальна карта через сесію гри (MVP_ROADMA
 
 describe('багатоходовий маршрут героя', () => {
   it('план ділиться на ходи; частина цього ходу — звичайна команда руху', () => {
-    const session = createGameSession(config);
+    const session = createGameSession(config, revealAll(createInitialGameState(config)));
     const plan = createHeroRoutePlanner(session.getSnapshot().state, config)({ x: 22, y: 18 });
     expect(plan).toMatchObject({ totalCost: 16, turns: 2, attack: false });
     const today = plan!.steps.filter((s) => s.turn === 1);
