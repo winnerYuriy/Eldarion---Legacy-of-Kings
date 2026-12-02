@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { strings } from '../../config/content/strings.uk';
 import { getSettlementView } from '../../application/queries/settlementView';
-import { getWorldView } from '../../application/queries/worldView';
+import { createHeroRoutePlanner, getWorldView } from '../../application/queries/worldView';
 import type { GameSession } from '../../application/session/gameSession';
 import type { GridPosition } from '../../domain/shared/schema';
 import { IMAGES } from '../assets';
@@ -25,6 +25,10 @@ export function CampaignScreen({ session }: { session: GameSession }) {
   const settlementId = state.settlements[0]?.id ?? '';
   const settlementView = getSettlementView(state, settlementId, session.config);
   const worldView = getWorldView(state, session.config);
+  // Найдешевші шляхи героя рахуються раз на знімок стану.
+  const planRoute = useMemo(() => createHeroRoutePlanner(state, session.config), [state, session.config]);
+  const [routeTarget, setRouteTarget] = useState<GridPosition | null>(null);
+  const [walking, setWalking] = useState(false);
 
   const [tab, setTab] = useState<CampaignTab>('map');
   const [toast, setToast] = useState<string | null>(null);
@@ -46,11 +50,14 @@ export function CampaignScreen({ session }: { session: GameSession }) {
     return result.ok;
   };
 
-  const moveHero = (target: GridPosition) => {
-    if (!worldView.hero) return;
-    if (worldView.hero.position.x === target.x && worldView.hero.position.y === target.y) return;
-    const result = session.execute({ type: 'MoveArmy', armyId: worldView.hero.armyId, x: target.x, y: target.y });
+  const moveHero = (target: GridPosition): boolean => {
+    // Свіжий знімок: команда може йти після анімації, коли рендер ще не оновився.
+    const hero = getWorldView(session.getSnapshot().state, session.config).hero;
+    if (!hero) return false;
+    if (hero.position.x === target.x && hero.position.y === target.y) return true;
+    const result = session.execute({ type: 'MoveArmy', armyId: hero.armyId, x: target.x, y: target.y });
     if (!result.ok) showToast(errorMessage(result.errors));
+    return result.ok;
   };
 
   const endTurn = () => {
@@ -131,7 +138,7 @@ export function CampaignScreen({ session }: { session: GameSession }) {
           <button type="button" className="button" onClick={returnToMenu}>
             {strings.gameScreen.toMenu}
           </button>
-          <button type="button" className="button button--primary" onClick={endTurn}>
+          <button type="button" className="button button--primary" onClick={endTurn} disabled={walking}>
             {t.endTurn}
           </button>
         </div>
@@ -143,7 +150,13 @@ export function CampaignScreen({ session }: { session: GameSession }) {
           settlementId={settlementId}
           lastReport={lastReport}
           describeTask={describeTask}
+          planRoute={planRoute}
+          routeTarget={routeTarget}
+          onRouteTargetChange={setRouteTarget}
+          walking={walking}
+          onWalkingChange={setWalking}
           onMove={moveHero}
+          onNotice={showToast}
         />
       ) : (
         <SettlementPanel view={settlementView} lastReport={lastReport} describeTask={describeTask} run={runSettlement} />

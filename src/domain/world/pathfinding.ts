@@ -7,7 +7,12 @@ export interface ReachableCell {
   readonly cost: number;
   /** Попередня клітина найдешевшого шляху; null для старту. */
   readonly previous: string | null;
+  /** Другорядна ціна за однакової вартості: кроки поза дорогою й діагоналі (щоб шлях тримався дороги). */
+  readonly detour: number;
 }
+
+const better = (a: { cost: number; detour: number }, b: { cost: number; detour: number }) =>
+  a.cost < b.cost || (a.cost === b.cost && a.detour < b.detour);
 
 /** Клітини, досяжні з `start` за бюджет руху (алгоритм Дейкстри). Ключ — `x,y`. */
 export function reachableCells(
@@ -20,16 +25,17 @@ export function reachableCells(
 ): Map<string, ReachableCell> {
   const result = new Map<string, ReachableCell>();
   const startKey = positionKey(start);
-  result.set(startKey, { position: start, cost: 0, previous: null });
-  const frontier: ReachableCell[] = [{ position: start, cost: 0, previous: null }];
+  result.set(startKey, { position: start, cost: 0, previous: null, detour: 0 });
+  const frontier: ReachableCell[] = [{ position: start, cost: 0, previous: null, detour: 0 }];
 
   while (frontier.length > 0) {
     // Карта невелика (48 × 36 = 1728 клітин), тож проста черга з сортуванням достатня.
-    frontier.sort((a, b) => a.cost - b.cost);
+    frontier.sort((a, b) => a.cost - b.cost || a.detour - b.detour);
     const current = frontier.shift();
     if (!current) break;
     const currentKey = positionKey(current.position);
-    if ((result.get(currentKey)?.cost ?? Infinity) < current.cost) continue;
+    const settled = result.get(currentKey);
+    if (settled && better(settled, current)) continue;
 
     for (const next of neighbors(world, current.position)) {
       const key = positionKey(next);
@@ -39,9 +45,11 @@ export function reachableCells(
       if (step === null) continue;
       const cost = current.cost + step;
       if (cost > budget) continue;
+      const diagonal = next.x !== current.position.x && next.y !== current.position.y;
+      const detour = current.detour + (tile?.road ? 0 : 2) + (diagonal ? 1 : 0);
       const known = result.get(key);
-      if (known && known.cost <= cost) continue;
-      const cell = { position: next, cost, previous: currentKey };
+      if (known && !better({ cost, detour }, known)) continue;
+      const cell = { position: next, cost, previous: currentKey, detour };
       result.set(key, cell);
       frontier.push(cell);
     }

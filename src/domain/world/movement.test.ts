@@ -4,7 +4,7 @@ import { deepFreeze } from '../../../tests/fixtures/deepFreeze';
 import { createInitialGameState, findArmy, type GameState } from '../game/gameState';
 import { heroNameSchema } from '../hero/hero';
 import type { Result } from '../shared/result';
-import { moveArmy, reachableForArmy } from './movement';
+import { createRoutePlanner, moveArmy, reachableForArmy } from './movement';
 import { reachableCells } from './pathfinding';
 import { enterCost, findObject, neighbors, tileAt } from './world';
 
@@ -135,6 +135,53 @@ describe('moveArmy', () => {
 
   it('охорона не рухається', () => {
     expect(code(moveArmy(initial(), 'guard-iron_mine', { x: 28, y: 13 }, config))).toBe('ARMY_STATIONARY');
+  });
+});
+
+describe('createRoutePlanner (багатоходові маршрути)', () => {
+  const planner = () => createRoutePlanner(initial(), ARMY, config)!;
+
+  it('маршрут у межах ходу — усі кроки в ході 1', () => {
+    const plan = planner()({ x: 10, y: 28 });
+    expect(plan).toMatchObject({ totalCost: 10, turns: 1, attackArmyId: null });
+    expect(plan?.steps.every((s) => s.turn === 1)).toBe(true);
+    expect(plan?.steps.at(-1)?.position).toEqual({ x: 10, y: 28 });
+  });
+
+  it('далека ціль ділиться на ходи: 12 очок цього ходу, далі по 12', () => {
+    const plan = planner()({ x: 20, y: 18 })!;
+    expect(plan.totalCost).toBe(14);
+    expect(plan.turns).toBe(2);
+    expect(plan.steps.filter((s) => s.turn === 1)).toHaveLength(12);
+    expect(plan.steps.filter((s) => s.turn === 1).at(-1)?.position).toEqual({ x: 18, y: 18 });
+    // Перша частина — звичайний хід, який домен приймає.
+    expect(moveArmy(initial(), ARMY, { x: 18, y: 18 }, config).ok).toBe(true);
+  });
+
+  it('крок, на який не вистачає залишку, переходить на наступний хід', () => {
+    const state = initial();
+    const tired = { ...state, armies: state.armies.map((a) => (a.id === ARMY ? { ...a, movementRemaining: 1 } : a)) };
+    const plan = createRoutePlanner(tired, ARMY, config)!({ x: 9, y: 18 })!;
+    expect(plan.steps.map((s) => s.turn)).toEqual([1, 2, 2]);
+  });
+
+  it("до охоронюваного об'єкта — впритул, далі бій", () => {
+    const plan = planner()({ x: 28, y: 12 })!;
+    expect(plan.attackArmyId).toBe('guard-iron_mine');
+    const last = plan.steps.at(-1)!.position;
+    expect(Math.max(Math.abs(last.x - 28), Math.abs(last.y - 12))).toBe(1);
+    // Охорона поруч — маршрут порожній, одразу бій.
+    const state = initial();
+    const near = { ...state, armies: state.armies.map((a) => (a.id === ARMY ? { ...a, position: { x: 28, y: 13 } } : a)) };
+    expect(createRoutePlanner(near, ARMY, config)!({ x: 28, y: 12 })).toMatchObject({ steps: [], turns: 0, attackArmyId: 'guard-iron_mine' });
+  });
+
+  it('непрохідна клітина, межі, власна клітина й нерухома армія', () => {
+    expect(planner()({ x: 17, y: 16 })).toBeNull();
+    expect(planner()({ x: 40, y: 2 })).toBeNull();
+    expect(planner()({ x: 60, y: 2 })).toBeNull();
+    expect(planner()({ x: 6, y: 18 })).toBeNull();
+    expect(createRoutePlanner(initial(), 'guard-iron_mine', config)).toBeNull();
   });
 });
 

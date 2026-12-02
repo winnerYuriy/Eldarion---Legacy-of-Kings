@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getWorldView } from '../../src/application/queries/worldView';
+import { createHeroRoutePlanner, getWorldView } from '../../src/application/queries/worldView';
 import { createGameSession } from '../../src/application/session/gameSession';
 import { createInitialGameState, gameStateSchema } from '../../src/domain/game/gameState';
 import { loadGameConfig } from '../../src/infrastructure/config/loadGameConfig';
@@ -97,5 +97,22 @@ describe('глобальна карта через сесію гри (MVP_ROADMA
     const restored: unknown = JSON.parse(JSON.stringify(state));
     expect(restored).toEqual(state);
     expect(gameStateSchema.safeParse(restored).success).toBe(true);
+  });
+});
+
+describe('багатоходовий маршрут героя', () => {
+  it('план ділиться на ходи; частина цього ходу — звичайна команда руху', () => {
+    const session = createGameSession(config);
+    const plan = createHeroRoutePlanner(session.getSnapshot().state, config)({ x: 22, y: 18 });
+    expect(plan).toMatchObject({ totalCost: 16, turns: 2, attack: false });
+    const today = plan!.steps.filter((s) => s.turn === 1);
+    const end = today.at(-1)!;
+    expect(session.execute({ type: 'MoveArmy', armyId: ARMY, x: end.x, y: end.y }).ok).toBe(true);
+    expect(session.getSnapshot().state.armies.find((a) => a.id === ARMY)?.movementRemaining).toBe(0);
+
+    // Наступного ходу решта маршруту — знову в ході 1.
+    session.endTurn();
+    const rest = createHeroRoutePlanner(session.getSnapshot().state, config)({ x: 22, y: 18 });
+    expect(rest).toMatchObject({ totalCost: 4, turns: 1 });
   });
 });

@@ -1,10 +1,10 @@
 import type { GameConfig } from '../config/gameConfig';
-import { findArmy, type GameState } from '../game/gameState';
+import { findArmy, movementAllowance, type GameState } from '../game/gameState';
 import { domainError } from '../shared/errors';
 import { fail, ok, type Result } from '../shared/result';
 import type { GridPosition, Id } from '../shared/schema';
 import { pathTo, reachableCells, type ReachableCell } from './pathfinding';
-import { enterCost, findObjectAt, inBounds, positionKey, samePosition, tileAt } from './world';
+import { enterCost, findObjectAt, inBounds, neighbors, positionKey, samePosition, tileAt } from './world';
 
 /** Клітини з чужими арміями: увійти можна лише через битву (Етап 6). */
 export function blockedCellsFor(state: GameState, ownerId: Id): Set<string> {
@@ -74,4 +74,80 @@ export function moveArmy(state: GameState, armyId: Id, target: GridPosition, con
     cost: destination.cost,
     capturedObjectId: capture?.id ?? null,
   });
+}
+
+export interface RouteStep {
+  readonly position: GridPosition;
+  /** Вартість входу на цю клітину. */
+  readonly cost: number;
+  /** Хід маршруту, у який армія ступить на клітину: 1 — цей хід, 2 — наступний… */
+  readonly turn: number;
+}
+
+export interface RoutePlan {
+  /** Клітина, яку обрав гравець. */
+  readonly target: GridPosition;
+  /** Кроки без стартової клітини; для атаки — до сусідньої з ціллю клітини. */
+  readonly steps: readonly RouteStep[];
+  readonly totalCost: number;
+  /** Скільки ходів займе маршрут (0 — атака сусідньої клітини). */
+  readonly turns: number;
+  /** Чужа армія на цілі: маршрут веде до неї впритул, далі — бій. */
+  readonly attackArmyId: Id | null;
+}
+
+/**
+ * Планувальник маршрутів армії на будь-яку відстань (GAME_BALANCE.md §11):
+ * найдешевші шляхи рахуються один раз (Дейкстра без межі руху), а кожен маршрут
+ * ділиться на ходи — цього ходу армія йде, скільки вистачить залишку руху, далі
+ * щоходу на повний запас. null — армії немає або вона нерухома.
+ */
+export function createRoutePlanner(
+  state: GameState,
+  armyId: Id,
+  config: GameConfig,
+): ((target: GridPosition) => RoutePlan | null) | null {
+  const army = findArmy(state, armyId);
+  if (!army || army.stationary) return null;
+  const field = reachableCells(state.world, army.position, Infinity, config.world, blockedCellsFor(state, army.ownerId));
+  const allowance = movementAllowance(army, state.heroes, config);
+
+  return (target) => {
+    if (!inBounds(state.world, target) || samePosition(army.position, target)) return null;
+    const enemy = state.armies.find((a) => a.ownerId !== army.ownerId && samePosition(a.position, target));
+
+    let destination: GridPosition | null = target;
+    if (enemy) {
+      const adjacent = Math.max(Math.abs(army.position.x - target.x), Math.abs(army.position.y - target.y)) <= 1;
+      if (adjacent) return { target, steps: [], totalCost: 0, turns: 0, attackArmyId: enemy.id };
+      // Найдешевша сусідня з ворогом клітина.
+      destination = null;
+      let best = Infinity;
+      for (const cell of neighbors(state.world, target)) {
+        const cost = field.get(positionKey(cell))?.cost;
+        if (cost !== undefined && cost < best) {
+          best = cost;
+          destination = cell;
+        }
+      }
+    }
+    if (!destination || !field.has(positionKey(destination))) return null;
+
+    const steps: RouteStep[] = [];
+    let remaining = army.movementRemaining;
+    let turn = 1;
+    let spent = 0;
+    for (const position of pathTo(field, destination)) {
+      const tile = tileAt(state.world, position);
+      const cost = (tile && enterCost(tile, config.world)) ?? 0;
+      if (remaining < cost) {
+        turn += 1;
+        remaining = allowance;
+      }
+      remaining -= cost;
+      spent += cost;
+      steps.push({ position, cost, turn });
+    }
+    return { target, steps, totalCost: spent, turns: turn, attackArmyId: enemy?.id ?? null };
+  };
 }

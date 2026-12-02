@@ -3,7 +3,7 @@ import type { ResourceType } from '../../domain/economy/resources';
 import { movementAllowance, type GameState } from '../../domain/game/gameState';
 import type { HeroSkill } from '../../domain/hero/hero';
 import type { GridPosition, Id } from '../../domain/shared/schema';
-import { reachableForArmy } from '../../domain/world/movement';
+import { createRoutePlanner, reachableForArmy } from '../../domain/world/movement';
 import { estimateArmySize, type ArmySizeEstimate, type TerrainType } from '../../domain/world/world';
 import { armySize } from '../../domain/army/army';
 
@@ -136,5 +136,36 @@ export function getWorldView(state: GameState, config: GameConfig): WorldView {
           }
         : null,
     reachable,
+  };
+}
+
+export interface RoutePlanView {
+  readonly target: GridPosition;
+  /** Кроки без стартової клітини; turn 1 — цей хід, 2 — наступний… */
+  readonly steps: readonly { readonly x: number; readonly y: number; readonly turn: number }[];
+  readonly totalCost: number;
+  readonly turns: number;
+  /** На цілі чужа армія: маршрут веде впритул, далі — бій. */
+  readonly attack: boolean;
+}
+
+/**
+ * Планувальник маршрутів героя гравця на будь-яку відстань (GAME_BALANCE.md §11).
+ * Найдешевші шляхи рахуються один раз на знімок стану; виклик для клітини дешевий.
+ */
+export function createHeroRoutePlanner(state: GameState, config: GameConfig): (target: GridPosition) => RoutePlanView | null {
+  const hero = state.heroes.find((h) => h.ownerId === state.activePlayerId);
+  const planner = hero?.armyId ? createRoutePlanner(state, hero.armyId, config) : null;
+  if (!planner) return () => null;
+  return (target) => {
+    const plan = planner(target);
+    if (!plan) return null;
+    return {
+      target: plan.target,
+      steps: plan.steps.map((step) => ({ x: step.position.x, y: step.position.y, turn: step.turn })),
+      totalCost: plan.totalCost,
+      turns: plan.turns,
+      attack: plan.attackArmyId !== null,
+    };
   };
 }

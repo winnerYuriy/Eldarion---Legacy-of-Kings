@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { strings } from '../../config/content/strings.uk';
-import type { WorldView } from '../../application/queries/worldView';
+import type { RoutePlanView, WorldView } from '../../application/queries/worldView';
 import type { TurnReport } from '../../application/turn/endTurn';
 import type { GridPosition } from '../../domain/shared/schema';
 import { loadMapSprites, type SpriteSheet } from '../canvas/sprites';
@@ -13,6 +13,9 @@ import {
   renderFrame,
   tileSizeFor,
   type Camera,
+  type FrameInput,
+  type HeroDraw,
+  type RouteDraw,
 } from '../canvas/worldRenderer';
 import { costText } from '../settlement/format';
 import { TurnReportPanel, type CompletedTask } from '../settlement/SidePanels';
@@ -21,20 +24,67 @@ import { Minimap } from './Minimap';
 const t = strings.map;
 const DRAG_THRESHOLD = 7;
 const KEY_PAN_TILES = 2;
+/** Тривалість одного кроку вершника, мс (як у «Богатирях»). */
+const STEP_MS = 150;
+
+const same = (a: GridPosition | null | undefined, b: GridPosition | null | undefined) => !!a && !!b && a.x === b.x && a.y === b.y;
+
+/** «2 ходи», «5 ходів». */
+function turnsText(n: number): string {
+  const [one, few, many] = t.turnForms;
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  const word = mod10 === 1 && mod100 !== 11 ? one : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? few : many;
+  return `${n} ${word}`;
+}
+
+function routeSummary(route: RoutePlanView): string {
+  return route.turns > 1 ? `${route.totalCost} · ${turnsText(route.turns)}` : String(route.totalCost);
+}
+
+interface Walk {
+  readonly points: readonly GridPosition[];
+  readonly start: number;
+  done: boolean;
+  readonly finish: () => void;
+}
 
 interface MapPanelProps {
   view: WorldView;
   settlementId: string;
   lastReport: TurnReport | null;
   describeTask: (task: CompletedTask) => string;
-  onMove: (target: GridPosition) => void;
+  /** Маршрут героя до клітини (на будь-яку відстань); null — туди не пройти. */
+  planRoute: (target: GridPosition) => RoutePlanView | null;
+  /** Ціль прокладеного маршруту (зберігається між вкладками й ходами). */
+  routeTarget: GridPosition | null;
+  onRouteTargetChange: (target: GridPosition | null) => void;
+  walking: boolean;
+  onWalkingChange: (walking: boolean) => void;
+  /** Команда руху на клітину, досяжну цього ходу; false — домен відмовив. */
+  onMove: (target: GridPosition) => boolean;
+  onNotice: (message: string) => void;
 }
 
 /**
  * Вкладка «Карта»: мальована карта 48 × 36 у стилі «Богатирів» з камерою
- * (перетягування, колесо, стрілки, «До героя»), мінімапою й показом шляху.
+ * (перетягування, колесо, стрілки, «До героя») і мінімапою. Рух героя — як у «Богатирях»:
+ * перший клік прокладає маршрут (зелене — цей хід, червоне — наступні), другий — герой рушає
+ * й іде клітина за клітиною, скільки вистачить руху; решта маршруту чекає наступного ходу.
  */
-export function MapPanel({ view, settlementId, lastReport, describeTask, onMove }: MapPanelProps) {
+export function MapPanel({
+  view,
+  settlementId,
+  lastReport,
+  describeTask,
+  planRoute,
+  routeTarget,
+  onRouteTargetChange,
+  walking,
+  onWalkingChange,
+  onMove,
+  onNotice,
+}: MapPanelProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [T] = useState(() => tileSizeFor(window.innerWidth));
@@ -45,23 +95,29 @@ export function MapPanel({ view, settlementId, lastReport, describeTask, onMove 
   const drag = useRef<{ id: number; x: number; y: number; camX: number; camY: number; moved: boolean } | null>(null);
   // Гравець сам зсунув огляд — тоді зміна розміру вікна вже не повертає камеру на героя.
   const userPanned = useRef(false);
+  const walk = useRef<Walk | null>(null);
+  const face = useRef<1 | -1>(1);
+  const frame = useRef<Omit<FrameInput, 'hero' | 'time' | 'still'> | null>(null);
+  const [still] = useState(() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
 
   const worldW = view.width * T;
   const worldH = view.height * T;
   const heroCell = view.hero?.position ?? null;
 
   const reachable = useMemo(() => new Map(view.reachable.map((c) => [`${c.x},${c.y}`, c.cost])), [view.reachable]);
-  const previous = useMemo(() => new Map(view.reachable.map((c) => [`${c.x},${c.y}`, c.from])), [view.reachable]);
-  const path = useMemo(() => {
-    if (!hovered || !reachable.has(`${hovered.x},${hovered.y}`)) return [];
-    const steps: GridPosition[] = [];
-    let cell: GridPosition | null = hovered;
-    while (cell && reachable.has(`${cell.x},${cell.y}`) && steps.length < 200) {
-      steps.unshift(cell);
-      cell = previous.get(`${cell.x},${cell.y}`) ?? null;
-    }
-    return steps;
-  }, [hovered, reachable, previous]);
+  const route = useMemo(() => (routeTarget ? planRoute(routeTarget) : null), [routeTarget, planRoute]);
+  const hoverRoute = useMemo(() => (hovered ? planRoute(hovered) : null), [hovered, planRoute]);
+  const routeDraw = useMemo<RouteDraw | null>(
+    () =>
+      route && heroCell
+        ? {
+            points: [heroCell, ...route.steps],
+            turns: route.steps.map((step) => step.turn),
+            attackTarget: route.attack ? route.target : null,
+          }
+        : null,
+    [route, heroCell],
+  );
 
   // Ключ нерухомої частини карти: клітини та позиції об'єктів.
   const occupiedKey = useMemo(
@@ -131,8 +187,130 @@ export function MapPanel({ view, settlementId, lastReport, describeTask, onMove 
     const ph = Math.round(camera.viewH * ratio);
     if (canvas.width !== pw) canvas.width = pw;
     if (canvas.height !== ph) canvas.height = ph;
-    renderFrame(ctx, { view, T, camera, terrain, sprites: sprites ?? new Map(), hovered, reachable, path, pixelRatio: ratio });
-  }, [view, T, camera, terrain, sprites, hovered, reachable, path]);
+    frame.current = { view, T, camera, terrain, sprites: sprites ?? new Map(), hovered, reachable, route: routeDraw, pixelRatio: ratio };
+  }, [view, T, camera, terrain, sprites, hovered, reachable, routeDraw]);
+
+  // Цикл кадрів: прапор має, кільце пульсує, вершник іде маршрутом, камера стежить за ним.
+  useEffect(() => {
+    let handle = 0;
+    const heroAt = (input: NonNullable<typeof frame.current>, time: number): HeroDraw | null => {
+      const hero = input.view.hero;
+      if (!hero) return null;
+      const w = walk.current;
+      if (!w) return { armyId: hero.armyId, x: hero.position.x, y: hero.position.y, face: face.current, moving: false };
+      const steps = w.points.length - 1;
+      const progress = Math.max(0, Math.min(steps, (time - w.start) / STEP_MS));
+      if (!w.done && progress >= steps) {
+        w.done = true;
+        w.finish();
+      }
+      if (w.done && same(hero.position, w.points[steps])) walk.current = null;
+      const i = Math.min(steps - 1, Math.floor(progress));
+      const a = w.points[i] ?? hero.position;
+      const b = w.points[i + 1] ?? a;
+      const k = w.done ? 1 : progress - i;
+      if (b.x !== a.x) face.current = b.x > a.x ? 1 : -1;
+      return { armyId: hero.armyId, x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, face: face.current, moving: !w.done };
+    };
+    const tick = (time: number) => {
+      handle = requestAnimationFrame(tick);
+      const input = frame.current;
+      const ctx = canvasRef.current?.getContext('2d');
+      if (!input || !ctx || input.camera.viewW === 0) return;
+      const hero = heroAt(input, time);
+      if (hero?.moving) {
+        const followed = cameraFollowing(input.camera, hero, input.T, input.view.width * input.T, input.view.height * input.T);
+        if (Math.abs(followed.x - input.camera.x) > 0.5 || Math.abs(followed.y - input.camera.y) > 0.5) setCamera(followed);
+      }
+      renderFrame(ctx, { ...input, hero, time, still });
+    };
+    handle = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(handle);
+  }, [still]);
+
+  // Вкладку закрили посеред руху — завершуємо хід одразу, щоб не лишити гру «в дорозі».
+  useEffect(
+    () => () => {
+      const w = walk.current;
+      if (w && !w.done) {
+        w.done = true;
+        w.finish();
+      }
+      walk.current = null;
+    },
+    [],
+  );
+
+  /** Другий клік: герой іде частиною маршруту на цей хід, решта чекає наступного. */
+  const startWalk = (plan: RoutePlanView) => {
+    const hero = view.hero;
+    if (!hero || walking) return;
+    if (plan.steps.length === 0) {
+      onRouteTargetChange(null);
+      if (plan.attack) onMove(plan.target);
+      return;
+    }
+    const today = plan.steps.filter((step) => step.turn === 1).map(({ x, y }) => ({ x, y }));
+    const last = today[today.length - 1];
+    if (!last) {
+      onNotice(t.noMovementLeft);
+      return;
+    }
+    const finish = () => {
+      const moved = onMove(last);
+      onWalkingChange(false);
+      if (!moved) {
+        walk.current = null;
+        return;
+      }
+      if (today.length === plan.steps.length) {
+        onRouteTargetChange(null);
+        if (plan.attack) onMove(plan.target);
+      } else {
+        onNotice(t.tired);
+      }
+    };
+    if (still) {
+      finish();
+      return;
+    }
+    walk.current = { points: [hero.position, ...today], start: performance.now(), done: false, finish };
+    onWalkingChange(true);
+    // Запасний таймер: якщо вкладка браузера у фоні й кадри не йдуть.
+    window.setTimeout(() => {
+      const w = walk.current;
+      if (w && !w.done) {
+        w.done = true;
+        w.finish();
+      }
+    }, today.length * STEP_MS + 600);
+  };
+
+  /** Перший клік прокладає маршрут, другий по тій самій клітині — рушає. */
+  const clickCell = (cell: GridPosition) => {
+    const hero = view.hero;
+    if (!hero || walking) return;
+    if (same(cell, hero.position)) {
+      onRouteTargetChange(null);
+      return;
+    }
+    if (same(cell, routeTarget) && route) {
+      startWalk(route);
+      return;
+    }
+    const plan = planRoute(cell);
+    if (!plan) {
+      onRouteTargetChange(null);
+      onNotice(t.noRoute);
+      return;
+    }
+    if (plan.steps.length === 0 && plan.attack) {
+      onRouteTargetChange(null);
+      onMove(cell);
+      return;
+    }
+    onRouteTargetChange(cell);
+  };
 
   const pan = (dx: number, dy: number) => {
     userPanned.current = true;
@@ -158,6 +336,12 @@ export function MapPanel({ view, settlementId, lastReport, describeTask, onMove 
     } else if (event.key === 'h' || event.key === 'H' || event.key === 'р' || event.key === 'Р') {
       event.preventDefault();
       centerOnHero();
+    } else if (event.key === 'Enter' && route) {
+      event.preventDefault();
+      startWalk(route);
+    } else if (event.key === 'Escape' && routeTarget) {
+      event.preventDefault();
+      onRouteTargetChange(null);
     }
   };
 
@@ -175,6 +359,8 @@ export function MapPanel({ view, settlementId, lastReport, describeTask, onMove 
           data-cam-x={Math.round(camera.x)}
           data-cam-y={Math.round(camera.y)}
           data-ready={terrain ? 'true' : 'false'}
+          data-walking={walking ? 'true' : 'false'}
+          data-route={routeTarget ? `${routeTarget.x},${routeTarget.y}` : ''}
           onKeyDown={onKeyDown}
           onPointerDown={(event) => {
             drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, camX: camera.x, camY: camera.y, moved: false };
@@ -202,7 +388,7 @@ export function MapPanel({ view, settlementId, lastReport, describeTask, onMove 
             drag.current = null;
             if (!d || d.id !== event.pointerId || d.moved) return;
             const cell = screenCell(event);
-            if (cell) onMove(cell);
+            if (cell) clickCell(cell);
           }}
           onPointerCancel={() => {
             drag.current = null;
@@ -240,7 +426,7 @@ export function MapPanel({ view, settlementId, lastReport, describeTask, onMove 
           <p className="note">{t.controlsHint}</p>
         </section>
         <HeroCard view={view} />
-        <CellInfo view={view} cell={hovered} reachableCost={hovered ? reachable.get(`${hovered.x},${hovered.y}`) : undefined} />
+        <CellInfo view={view} cell={hovered} route={hoverRoute} planned={same(hovered, routeTarget) && route !== null} />
         <TurnReportPanel report={lastReport} settlementId={settlementId} describeTask={describeTask} />
       </aside>
     </div>
@@ -287,7 +473,7 @@ function HeroCard({ view }: { view: WorldView }) {
   );
 }
 
-function CellInfo({ view, cell, reachableCost }: { view: WorldView; cell: GridPosition | null; reachableCost: number | undefined }) {
+function CellInfo({ view, cell, route, planned }: { view: WorldView; cell: GridPosition | null; route: RoutePlanView | null; planned: boolean }) {
   if (!cell) {
     return (
       <section className="panel" aria-labelledby="cell-title">
@@ -301,10 +487,12 @@ function CellInfo({ view, cell, reachableCost }: { view: WorldView; cell: GridPo
   const settlement = view.settlements.find((s) => s.position.x === cell.x && s.position.y === cell.y);
   const enemy = view.armies.find((a) => a.owner === 'enemy' && a.position.x === cell.x && a.position.y === cell.y);
 
-  let action: string | null = null;
-  if (enemy) action = t.battleRequired;
-  else if (reachableCost !== undefined) action = `${t.clickToMove} (${reachableCost})`;
-  else if (view.hero && !(view.hero.position.x === cell.x && view.hero.position.y === cell.y)) action = t.tooFar;
+  let action: string | null;
+  if (!view.hero || same(view.hero.position, cell)) action = null;
+  else if (planned) action = t.clickToGo;
+  else if (enemy) action = route ? `${t.battleRequired} · ${t.clickToPlan} (${routeSummary(route)})` : t.battleRequired;
+  else if (route) action = `${t.clickToPlan} (${routeSummary(route)})`;
+  else action = t.noRoute;
 
   return (
     <section className="panel" aria-labelledby="cell-title" data-panel="cell">

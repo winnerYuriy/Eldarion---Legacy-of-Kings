@@ -56,6 +56,15 @@ async function hoverCell(page: Page, x: number, y: number) {
   await canvas(page).hover({ position: await cellPoint(page, x, y) });
 }
 
+/** Як у «Богатирях»: перший клік прокладає маршрут, другий — герой іде; чекаємо кінця анімації. */
+async function walkTo(page: Page, x: number, y: number) {
+  await clickCell(page, x, y);
+  await expect(canvas(page)).toHaveAttribute('data-route', `${x},${y}`);
+  await clickCell(page, x, y);
+  await expect(canvas(page)).toHaveAttribute('data-walking', 'true');
+  await expect(canvas(page)).toHaveAttribute('data-walking', 'false', { timeout: 10_000 });
+}
+
 const heroPanel = (page: Page) => page.locator('[data-panel=hero]');
 const cellPanel = (page: Page) => page.locator('[data-panel=cell]');
 
@@ -107,10 +116,19 @@ test.describe('глобальна карта 48 × 36 (Етап 4)', () => {
     await startCampaign(page);
     await hoverCell(page, 10, 28);
     await expect(cellPanel(page)).toContainText("Кам'яне джерело · нічий");
-    await expect(cellPanel(page)).toContainText('Клацніть, щоб піти сюди (10)');
+    await expect(cellPanel(page)).toContainText('Клацніть, щоб прокласти шлях (10)');
+
+    // Перший клік лише прокладає маршрут — герой стоїть.
+    await clickCell(page, 10, 28);
+    await expect(canvas(page)).toHaveAttribute('data-route', '10,28');
+    await expect(heroPanel(page)).toContainText('12/12');
+    await hoverCell(page, 10, 28);
+    await expect(cellPanel(page)).toContainText('Клацніть ще раз — герой рушить');
 
     await clickCell(page, 10, 28);
+    await expect(canvas(page)).toHaveAttribute('data-walking', 'false', { timeout: 10_000 });
     await expect(heroPanel(page)).toContainText('2/12');
+    await expect(canvas(page)).toHaveAttribute('data-route', '');
     await hoverCell(page, 10, 28);
     await expect(cellPanel(page)).toContainText("Кам'яне джерело · ваш");
 
@@ -119,13 +137,34 @@ test.describe('глобальна карта 48 × 36 (Етап 4)', () => {
     await expect(page.locator('[data-panel=turn-report]')).toContainText('🪨 +7');
   });
 
-  test('далека клітина недосяжна, річка непрохідна', async ({ page }) => {
+  test('річка непрохідна: маршрут не прокладається', async ({ page }) => {
     await startCampaign(page);
-    await hoverCell(page, 20, 18);
-    await expect(cellPanel(page)).toContainText('Не вистачає очок руху цього ходу');
+    await hoverCell(page, 17, 16);
+    await expect(cellPanel(page)).toContainText('Сюди не пройти');
     await clickCell(page, 17, 16);
     await expect(page.getByRole('alert')).toContainText('Сюди не пройти');
+    await expect(canvas(page)).toHaveAttribute('data-route', '');
     await expect(heroPanel(page)).toContainText('12/12');
+  });
+
+  test('багатоходовий маршрут: герой іде, скільки вистачить, решту — наступного ходу', async ({ page }) => {
+    await startCampaign(page);
+    await hoverCell(page, 20, 18);
+    await expect(cellPanel(page)).toContainText('Клацніть, щоб прокласти шлях (14 · 2 ходи)');
+
+    await walkTo(page, 20, 18);
+    await expect(heroPanel(page)).toContainText('0/12');
+    await expect(page.getByRole('alert')).toContainText('Решту шляху пройде наступного ходу');
+    // Маршрут лишається; «Завершити хід» не працює, доки герой у дорозі (тут уже стоїть).
+    await expect(canvas(page)).toHaveAttribute('data-route', '20,18');
+
+    await page.getByRole('button', { name: 'Завершити хід' }).click();
+    await expect(heroPanel(page)).toContainText('12/12');
+    // Маршрут уже прокладено — один клік, і герой іде далі.
+    await clickCell(page, 20, 18);
+    await expect(canvas(page)).toHaveAttribute('data-walking', 'false', { timeout: 10_000 });
+    await expect(heroPanel(page)).toContainText('10/12');
+    await expect(canvas(page)).toHaveAttribute('data-route', '');
   });
 
   test('ворожа охорона показує лише приблизний розмір', async ({ page }) => {
@@ -133,6 +172,8 @@ test.describe('глобальна карта 48 × 36 (Етап 4)', () => {
     await hoverCell(page, 28, 12);
     await expect(cellPanel(page)).toContainText('Залізна шахта · розбійники');
     await expect(cellPanel(page)).toContainText('Охорона: загін');
+    // Маршрут до охорони веде впритул (далі — бій на Етапі 6).
+    await expect(cellPanel(page)).toContainText('Клацніть, щоб прокласти шлях');
     await hoverCell(page, 40, 24);
     await expect(cellPanel(page)).toContainText('Охорона: велике військо');
   });

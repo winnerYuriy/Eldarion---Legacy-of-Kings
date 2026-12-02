@@ -1,6 +1,7 @@
 import type { Allegiance, WorldView } from '../../application/queries/worldView';
 import type { GridPosition } from '../../domain/shared/schema';
 import type { MapSpriteId } from '../assets';
+import { drawHeroFigure } from './rider';
 import type { SpriteSheet } from './sprites';
 
 /*
@@ -70,13 +71,36 @@ export interface FrameInput {
   readonly sprites: SpriteSheet;
   readonly hovered: GridPosition | null;
   readonly reachable: ReadonlyMap<string, number>;
-  /** Шлях від героя до клітини під курсором (без стартової клітини). */
-  readonly path: readonly GridPosition[];
+  /** Прокладений маршрут героя (показується, доки герой стоїть). */
+  readonly route: RouteDraw | null;
+  /** Де малювати героя: клітини з дробом під час руху. */
+  readonly hero: HeroDraw | null;
+  /** Час кадру (мс) для анімації прапора й кільця. */
+  readonly time: number;
+  /** prefers-reduced-motion: без погойдування й пульсації. */
+  readonly still: boolean;
   readonly pixelRatio: number;
 }
 
+export interface RouteDraw {
+  /** Старт (клітина героя) і всі кроки. */
+  readonly points: readonly GridPosition[];
+  /** Хід для кожного кроку (points[i + 1]). */
+  readonly turns: readonly number[];
+  /** Ціль атаки — червоне кільце. */
+  readonly attackTarget: GridPosition | null;
+}
+
+export interface HeroDraw {
+  readonly armyId: string;
+  readonly x: number;
+  readonly y: number;
+  readonly face: 1 | -1;
+  readonly moving: boolean;
+}
+
 export function renderFrame(ctx: CanvasRenderingContext2D, input: FrameInput): void {
-  const { view, T, camera, terrain, sprites, hovered, reachable, path, pixelRatio } = input;
+  const { view, T, camera, terrain, sprites, hovered, reachable, route, hero, time, still, pixelRatio } = input;
   const worldW = view.width * T;
   const worldH = view.height * T;
 
@@ -99,15 +123,16 @@ export function renderFrame(ctx: CanvasRenderingContext2D, input: FrameInput): v
     x * T > camera.x - margin * T && x * T < camera.x + camera.viewW + margin * T && y * T > camera.y - margin * T && y * T < camera.y + camera.viewH + margin * T;
 
   // Досяжна зона: ледь помітна заливка й золотий контур межі (не сітка квадратів).
+  const zone = hero?.moving ? new Map<string, number>() : reachable;
   ctx.fillStyle = 'rgba(255,240,190,.09)';
   ctx.strokeStyle = 'rgba(243,213,140,.7)';
   ctx.lineWidth = 2;
   ctx.setLineDash([T * 0.16, T * 0.1]);
-  for (const key of reachable.keys()) {
+  for (const key of zone.keys()) {
     const [x = 0, y = 0] = key.split(',').map(Number);
     if (!visible(x, y, 1)) continue;
     ctx.fillRect(x * T, y * T, T, T);
-    const edge = (dx: number, dy: number) => !reachable.has(`${x + dx},${y + dy}`) && !(heroAt(view, x + dx, y + dy));
+    const edge = (dx: number, dy: number) => !zone.has(`${x + dx},${y + dy}`) && !heroAt(view, x + dx, y + dy);
     ctx.beginPath();
     if (edge(0, -1)) {
       ctx.moveTo(x * T, y * T);
@@ -129,37 +154,7 @@ export function renderFrame(ctx: CanvasRenderingContext2D, input: FrameInput): v
   }
   ctx.setLineDash([]);
 
-  // Шлях до клітини під курсором: пунктир із точок і вартість у кінці.
-  if (path.length > 0) {
-    ctx.fillStyle = 'rgba(25,18,8,.55)';
-    for (const step of path) {
-      ctx.beginPath();
-      ctx.arc(step.x * T + T / 2 + 1, step.y * T + T / 2 + 1, T * 0.09, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = '#f3d58c';
-    for (const step of path) {
-      ctx.beginPath();
-      ctx.arc(step.x * T + T / 2, step.y * T + T / 2, T * 0.075, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    const end = path[path.length - 1];
-    const cost = end ? reachable.get(`${end.x},${end.y}`) : undefined;
-    if (end && cost !== undefined) {
-      const label = String(cost);
-      ctx.font = `bold ${Math.round(T * 0.26)}px system-ui, sans-serif`;
-      const w = ctx.measureText(label).width + T * 0.22;
-      const bx = end.x * T + T * 0.62;
-      const by = end.y * T + T * 0.08;
-      ctx.fillStyle = 'rgba(25,18,8,.82)';
-      roundRect(ctx, bx, by, w, T * 0.34, T * 0.1);
-      ctx.fill();
-      ctx.fillStyle = '#f3d58c';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, bx + T * 0.11, by + T * 0.17);
-    }
-  }
+  if (route && !hero?.moving) drawRoute(ctx, route, T, time, still);
 
   // Об'єкти, поселення й армії — знизу вгору, щоб нижчі перекривали вищі.
   const items: { y: number; draw: () => void }[] = [];
@@ -188,6 +183,7 @@ export function renderFrame(ctx: CanvasRenderingContext2D, input: FrameInput): v
   }
   for (const army of view.armies) {
     const { x, y } = army.position;
+    if (hero && army.id === hero.armyId) continue;
     if (!visible(x, y)) continue;
     const sharesCell =
       view.objects.some((o) => o.position.x === x && o.position.y === y) ||
@@ -195,6 +191,24 @@ export function renderFrame(ctx: CanvasRenderingContext2D, input: FrameInput): v
     items.push({
       y: y + 0.5,
       draw: () => drawArmy(ctx, x * T + T / 2 + (sharesCell ? T * 0.3 : 0), y * T + T * (sharesCell ? 0.86 : 0.62), T, army.owner, army.heroName, army.sizeEstimate),
+    });
+  }
+  if (hero) {
+    // Вершник стоїть перед фортецею, якщо герой у поселенні, інакше — посеред клітини.
+    const inTown = !hero.moving && view.settlements.some((st) => st.position.x === hero.x && st.position.y === hero.y);
+    items.push({
+      y: hero.y + 0.5,
+      draw: () =>
+        drawHeroFigure(ctx, {
+          x: hero.x * T + T / 2 + (inTown ? T * 0.38 : 0),
+          y: hero.y * T + T * (inTown ? 1.12 : 0.86),
+          T,
+          face: hero.face,
+          moving: hero.moving,
+          time,
+          side: 'player',
+          still,
+        }),
     });
   }
   items.sort((a, b) => a.y - b.y).forEach((item) => item.draw());
@@ -206,18 +220,113 @@ export function renderFrame(ctx: CanvasRenderingContext2D, input: FrameInput): v
   }
 }
 
-function heroAt(view: WorldView, x: number, y: number): boolean {
-  return view.hero?.position.x === x && view.hero.position.y === y;
+const ROUTE_TODAY = '#8fe05a';
+const ORIGIN = [0, 0] as const;
+const ROUTE_LATER = '#f0805c';
+const ROUTE_ATTACK = '#d9472b';
+
+/** Маршрут героя (як у «Богатирях»): зелене — цей хід, червоне — далі, стрілки, номери ходів, ціль. */
+function drawRoute(ctx: CanvasRenderingContext2D, route: RouteDraw, T: number, time: number, still: boolean): void {
+  const { points, turns } = route;
+  const colorOf = (turn: number) => (turn === 1 ? ROUTE_TODAY : ROUTE_LATER);
+  const px = points.map((p) => [p.x * T + T / 2, p.y * T + T / 2] as const);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (px.length > 1) {
+    ctx.beginPath();
+    px.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.strokeStyle = 'rgba(25,18,8,.6)';
+    ctx.lineWidth = T * 0.22;
+    ctx.stroke();
+    for (let i = 1; i < px.length; i++) {
+      const [x0, y0] = px[i - 1] ?? ORIGIN;
+      const [x1, y1] = px[i] ?? ORIGIN;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.strokeStyle = colorOf(turns[i - 1] ?? 1);
+      ctx.lineWidth = T * 0.11;
+      ctx.stroke();
+    }
+    // Стрілки напрямку на проміжних клітинах.
+    for (let i = 1; i < px.length - 1; i++) {
+      const [x0, y0] = px[i - 1] ?? ORIGIN;
+      const [x1, y1] = px[i + 1] ?? ORIGIN;
+      const [x, y] = px[i] ?? ORIGIN;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.atan2(y1 - y0, x1 - x0));
+      ctx.beginPath();
+      ctx.moveTo(T * 0.16, 0);
+      ctx.lineTo(-T * 0.1, -T * 0.14);
+      ctx.lineTo(-T * 0.03, 0);
+      ctx.lineTo(-T * 0.1, T * 0.14);
+      ctx.closePath();
+      ctx.fillStyle = colorOf(turns[i - 1] ?? 1);
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.restore();
+    }
+    // Номер ходу там, де починається новий хід.
+    for (let i = 1; i < turns.length; i++) {
+      if (turns[i] === turns[i - 1]) continue;
+      const [x, y] = px[i] ?? ORIGIN;
+      ctx.fillStyle = '#fff4d6';
+      ctx.beginPath();
+      ctx.arc(x, y - T * 0.32, T * 0.17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = INK;
+      ctx.font = `700 ${Math.round(T * 0.22)}px Georgia, serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(turns[i]), x, y - T * 0.31);
+    }
+    // Кінець маршруту: пульсуюче кільце з хрестиком.
+    const [ex, ey] = px[px.length - 1] ?? ORIGIN;
+    const pulse = still ? 0 : Math.sin(time / 250) * T * 0.03;
+    const endColor = colorOf(turns[turns.length - 1] ?? 1);
+    ctx.beginPath();
+    ctx.arc(ex, ey, T * 0.26 + pulse, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(25,18,8,.6)';
+    ctx.lineWidth = T * 0.14;
+    ctx.stroke();
+    ctx.strokeStyle = endColor;
+    ctx.lineWidth = T * 0.07;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(ex - T * 0.1, ey - T * 0.1);
+    ctx.lineTo(ex + T * 0.1, ey + T * 0.1);
+    ctx.moveTo(ex + T * 0.1, ey - T * 0.1);
+    ctx.lineTo(ex - T * 0.1, ey + T * 0.1);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = T * 0.09;
+    ctx.stroke();
+    ctx.strokeStyle = endColor;
+    ctx.lineWidth = T * 0.05;
+    ctx.stroke();
+  }
+
+  if (route.attackTarget) {
+    const { x, y } = route.attackTarget;
+    ctx.beginPath();
+    ctx.arc(x * T + T / 2, y * T + T / 2, T * 0.56, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(25,18,8,.6)';
+    ctx.lineWidth = T * 0.13;
+    ctx.stroke();
+    ctx.strokeStyle = ROUTE_ATTACK;
+    ctx.lineWidth = T * 0.06;
+    ctx.stroke();
+  }
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
+function heroAt(view: WorldView, x: number, y: number): boolean {
+  return view.hero?.position.x === x && view.hero.position.y === y;
 }
 
 function drawSprite(ctx: CanvasRenderingContext2D, sprites: SpriteSheet, id: MapSpriteId, cx: number, bottom: number, width: number): void {
