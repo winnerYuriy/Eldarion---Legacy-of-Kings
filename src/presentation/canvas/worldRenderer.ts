@@ -75,6 +75,8 @@ export interface FrameInput {
   readonly hovered: GridPosition | null;
   /** Вибраний замок (перший клік по ньому). */
   readonly selected: GridPosition | null;
+  /** Героя вибрано кліком по ньому: золоте кільце під вершником. */
+  readonly heroSelected: boolean;
   readonly reachable: ReadonlyMap<string, number>;
   /** Прокладений маршрут героя (показується, доки герой стоїть). */
   readonly route: RouteDraw | null;
@@ -105,7 +107,7 @@ export interface HeroDraw {
 }
 
 export function renderFrame(ctx: CanvasRenderingContext2D, input: FrameInput): void {
-  const { view, T, camera, terrain, fog, sprites, hovered, selected, reachable, route, hero, time, still, pixelRatio } = input;
+  const { view, T, camera, terrain, fog, sprites, hovered, selected, heroSelected, reachable, route, hero, time, still, pixelRatio } = input;
   const worldW = view.width * T;
   const worldH = view.height * T;
 
@@ -208,17 +210,12 @@ export function renderFrame(ctx: CanvasRenderingContext2D, input: FrameInput): v
     const inTown = !hero.moving && view.settlements.some((st) => st.position.x === hero.x && st.position.y === hero.y);
     items.push({
       y: hero.y + 0.5,
-      draw: () =>
-        drawHeroFigure(ctx, {
-          x: hero.x * T + T / 2 + (inTown ? T * 0.66 : 0),
-          y: hero.y * T + T * (inTown ? 1.22 : 0.86),
-          T,
-          face: hero.face,
-          moving: hero.moving,
-          time,
-          side: 'player',
-          still,
-        }),
+      draw: () => {
+        const fx = hero.x * T + T / 2 + (inTown ? T * 0.66 : 0);
+        const fy = hero.y * T + T * (inTown ? 1.22 : 0.86);
+        if (heroSelected && !hero.moving) drawSelectionRing(ctx, fx, fy, T, still ? 1 : 0.8 + 0.2 * Math.sin(time / 260));
+        drawHeroFigure(ctx, { x: fx, y: fy, T, face: hero.face, moving: hero.moving, time, side: 'player', still });
+      },
     });
   }
   items.sort((a, b) => a.y - b.y).forEach((item) => item.draw());
@@ -338,6 +335,22 @@ function drawRoute(ctx: CanvasRenderingContext2D, route: RouteDraw, T: number, t
     ctx.lineWidth = T * 0.06;
     ctx.stroke();
   }
+}
+
+/** Золоте кільце під ногами вибраного героя; pulse (0…1) — яскравість. */
+function drawSelectionRing(ctx: CanvasRenderingContext2D, x: number, y: number, T: number, pulse: number): void {
+  ctx.save();
+  ctx.globalAlpha = pulse;
+  ctx.beginPath();
+  ctx.ellipse(x, y, T * 0.42, T * 0.16, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(243, 213, 140, 0.25)';
+  ctx.fill();
+  ctx.lineWidth = Math.max(2, T * 0.05);
+  ctx.strokeStyle = '#f3d58c';
+  ctx.shadowColor = 'rgba(243, 213, 140, 0.8)';
+  ctx.shadowBlur = T * 0.15;
+  ctx.stroke();
+  ctx.restore();
 }
 
 function heroAt(view: WorldView, x: number, y: number): boolean {

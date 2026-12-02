@@ -261,4 +261,25 @@ test.describe('замок на карті: вибір і вхід', () => {
     await expect(canvas(page)).toHaveAttribute('data-selected', '');
     await expect(page.locator('[data-panel=castle]')).toHaveCount(0);
   });
+
+  test('клік по герою, потім по замку — герой одразу йде в замок', async ({ page }) => {
+    await startCampaign(page);
+    await walkTo(page, 9, 18);
+
+    // Повторний клік по герою знімає вибір.
+    await clickCell(page, 9, 18);
+    await expect(canvas(page)).toHaveAttribute('data-hero-selected', 'true');
+    await expect(page.locator('[data-hero-hint]')).toBeVisible();
+    await clickCell(page, 9, 18);
+    await expect(canvas(page)).toHaveAttribute('data-hero-selected', 'false');
+
+    await clickCell(page, 9, 18);
+    await clickCell(page, 6, 18);
+    await expect(canvas(page)).toHaveAttribute('data-hero', '6,18', { timeout: 10_000 });
+    await expect(canvas(page)).toHaveAttribute('data-hero-selected', 'false');
+    await expect(canvas(page)).toHaveAttribute('data-route', '');
+    // Замок не вибирається і поселення не відкривається — герой просто стоїть у ньому.
+    await expect(canvas(page)).toHaveAttribute('data-selected', '');
+    await expect(page.getByRole('tab', { name: /Карта/ })).toHaveAttribute('aria-selected', 'true');
+  });
 });

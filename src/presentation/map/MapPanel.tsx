@@ -100,6 +100,8 @@ export function MapPanel({
   const [fog, setFog] = useState<FogPainter | null>(null);
   const [hovered, setHovered] = useState<GridPosition | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Героя вибрано кліком по ньому: наступний клік по своєму замку одразу веде його туди.
+  const [heroSelected, setHeroSelected] = useState(false);
   const drag = useRef<{ id: number; x: number; y: number; camX: number; camY: number; moved: boolean } | null>(null);
   // Гравець сам зсунув огляд — тоді зміна розміру вікна вже не повертає камеру на героя.
   const userPanned = useRef(false);
@@ -199,9 +201,9 @@ export function MapPanel({
     if (canvas.height !== ph) canvas.height = ph;
     fog?.update(view.explored);
     frame.current = {
-      view, T, camera, terrain, fog, sprites: sprites ?? new Map(), hovered, selected: selected?.position ?? null, reachable, route: routeDraw, pixelRatio: ratio,
+      view, T, camera, terrain, fog, sprites: sprites ?? new Map(), hovered, selected: selected?.position ?? null, heroSelected, reachable, route: routeDraw, pixelRatio: ratio,
     };
-  }, [view, T, camera, terrain, fog, sprites, hovered, selected, reachable, routeDraw]);
+  }, [view, T, camera, terrain, fog, sprites, hovered, selected, heroSelected, reachable, routeDraw]);
 
   // Цикл кадрів: прапор має, кільце пульсує, вершник іде маршрутом, камера стежить за ним.
   useEffect(() => {
@@ -300,13 +302,28 @@ export function MapPanel({
   };
 
   /**
-   * Свій замок: перший клік вибирає його (і показує дорогу героя, якщо той не в замку),
-   * другий — заходить у замок. Інші клітини: перший клік прокладає маршрут, другий — рушає.
+   * Клік по герою вибирає його; тоді клік по своєму замку одразу веде героя в замок.
+   * Свій замок без вибраного героя: перший клік вибирає замок (і показує дорогу героя, якщо той
+   * не в замку), другий — заходить у замок. Інші клітини: перший клік прокладає маршрут, другий — рушає.
    */
   const clickCell = (cell: GridPosition) => {
     const hero = view.hero;
     if (walking) return;
     const castle = view.settlements.find((s) => s.owner === 'player' && same(s.position, cell));
+    if (castle && heroSelected && hero && !same(cell, hero.position)) {
+      setHeroSelected(false);
+      setSelectedId(null);
+      const plan = planRoute(cell);
+      if (!plan) {
+        onRouteTargetChange(null);
+        onNotice(t.noRoute);
+        return;
+      }
+      onRouteTargetChange(cell);
+      startWalk(plan);
+      return;
+    }
+    setHeroSelected(false);
     if (castle) {
       if (castle.id === selectedId) {
         setSelectedId(null);
@@ -321,6 +338,7 @@ export function MapPanel({
     if (!hero) return;
     if (same(cell, hero.position)) {
       onRouteTargetChange(null);
+      setHeroSelected(!heroSelected);
       return;
     }
     if (same(cell, routeTarget) && route) {
@@ -364,10 +382,11 @@ export function MapPanel({
     } else if (event.key === 'Enter' && route) {
       event.preventDefault();
       startWalk(route);
-    } else if (event.key === 'Escape' && (routeTarget || selectedId)) {
+    } else if (event.key === 'Escape' && (routeTarget || selectedId || heroSelected)) {
       event.preventDefault();
       onRouteTargetChange(null);
       setSelectedId(null);
+      setHeroSelected(false);
     }
   };
 
@@ -389,6 +408,7 @@ export function MapPanel({
           data-hero={heroCell ? `${heroCell.x},${heroCell.y}` : ''}
           data-route={routeTarget ? `${routeTarget.x},${routeTarget.y}` : ''}
           data-selected={selected?.id ?? ''}
+          data-hero-selected={heroSelected ? 'true' : 'false'}
           onKeyDown={onKeyDown}
           onPointerDown={(event) => {
             drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, camX: camera.x, camY: camera.y, moved: false };
@@ -479,7 +499,7 @@ export function MapPanel({
             </div>
           </section>
         )}
-        <HeroCard view={view} />
+        <HeroCard view={view} selected={heroSelected} />
         <CellInfo view={view} cell={hovered} route={hoverRoute} planned={same(hovered, routeTarget) && route !== null} />
         <TurnReportPanel report={lastReport} settlementId={settlementId} describeTask={describeTask} />
       </aside>
@@ -487,7 +507,7 @@ export function MapPanel({
   );
 }
 
-function HeroCard({ view }: { view: WorldView }) {
+function HeroCard({ view, selected }: { view: WorldView; selected: boolean }) {
   const hero = view.hero;
   if (!hero) return null;
   const army = view.armies.find((a) => a.id === hero.armyId);
@@ -504,6 +524,11 @@ function HeroCard({ view }: { view: WorldView }) {
       <div className="movement-bar" aria-hidden="true">
         <div className="movement-bar__fill" style={{ width: `${percent}%` }} />
       </div>
+      {selected && (
+        <p className="note hero-card__selected" data-hero-hint>
+          {t.heroSelectedHint}
+        </p>
+      )}
       <h3 className="section-title">{t.army}</h3>
       <ul className="army-list">
         {army?.stacks?.map((stack, index) => (
