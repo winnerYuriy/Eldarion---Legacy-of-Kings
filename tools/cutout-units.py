@@ -1,7 +1,7 @@
 """Вирізає фон і тінь зі згенерованих зображень юнітів і зберігає WebP для гри.
 
 Використання: python tools/cutout-units.py <вхідна папка> <вихідна папка> <id> [<id> ...]
-Вхід: <id>.jpg або <id>.png на рівному світлому тлі. Вихід: <id>.webp з прозорим фоном,
+Вхід: <id>.jpg або <id>.png на рівному світлому тлі (якщо є обидва — новіший). Вихід: <id>.webp з прозорим фоном,
 обрізаний по фігурі, висотою до 384 px (ART_INVENTORY.md §5).
 """
 
@@ -16,7 +16,7 @@ MAX_HEIGHT = 384
 BG_DISTANCE = 30  # наскільки піксель може відрізнятися від тла
 SHADOW_CHROMA = 16  # тінь — сіра, без кольору
 SHADOW_ZONE = 0.8  # тінь шукаємо лише в нижній частині кадру
-INNER_MIN_AREA = 2500  # менші світлі плями всередині фігури — це відблиски, а не тло
+INNER_MIN_AREA = 900  # менші світлі плями всередині фігури — це відблиски, а не тло
 
 
 def cutout(src: Path) -> Image.Image:
@@ -70,7 +70,9 @@ def main() -> None:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     for unit_id in ids:
-        src = next((p for p in (Path(src_dir) / f'{unit_id}.jpg', Path(src_dir) / f'{unit_id}.png') if p.exists()), None)
+        # Якщо є і .jpg, і .png (старий і новий варіант), береться новіший.
+        found = [p for p in (Path(src_dir) / f'{unit_id}.jpg', Path(src_dir) / f'{unit_id}.png') if p.exists()]
+        src = max(found, key=lambda p: p.stat().st_mtime) if found else None
         if src is None:
             raise SystemExit(f'немає файлу для {unit_id}')
         image = cutout(src)

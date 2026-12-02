@@ -87,6 +87,7 @@ const UNIT_ART = new Set([
   'spearman',
   'archer',
   'swordsman',
+  'crossbowman',
   'shieldbearer',
   'bandit_militia',
   'bandit_spearman',
