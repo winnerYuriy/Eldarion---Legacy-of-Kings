@@ -44,7 +44,7 @@ test.describe('автозбереження у файл avtosave (I-24)', () => 
     expect(errors).toEqual([]);
   });
 
-  test('після «Завершити хід» гра зберігається й продовжується після перезавантаження', async ({ page }) => {
+  test('після дії й «Завершити хід» гра зберігається й продовжується після перезавантаження', async ({ page }) => {
     await startCampaign(page);
     expect(await savedTurn(page)).toBeNull();
 
@@ -52,6 +52,8 @@ test.describe('автозбереження у файл avtosave (I-24)', () => 
     await clickCell(page, 9, 18);
     await clickCell(page, 9, 18);
     await expect(canvas(page)).toHaveAttribute('data-hero', '9,18', { timeout: 10_000 });
+    // Крок героя — уже дія: файл перезаписано ще до кінця ходу.
+    await expect.poll(() => savedTurn(page)).toBe(1);
     await page.getByRole('button', { name: 'Завершити хід' }).click();
     await expect.poll(() => savedTurn(page)).toBe(2);
     // Про вдале збереження гра не повідомляє.

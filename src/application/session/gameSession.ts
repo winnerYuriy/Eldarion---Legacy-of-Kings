@@ -14,8 +14,8 @@ export interface GameSessionSnapshot {
 
 export interface GameSessionOptions {
   /**
-   * Автозбереження після кожного успішного «Завершити хід» (I-24): отримує стан
-   * на початку нового ходу; повертає, чи вдалося зберегти. Хід не чекає на запис.
+   * Автозбереження після кожної успішної дії та кожного «Завершити хід» (I-24):
+   * отримує новий стан; повертає, чи вдалося зберегти. Гра не чекає на запис.
    */
   readonly autosave?: (state: GameState) => Promise<boolean>;
 }
@@ -44,6 +44,23 @@ export function createGameSession(
     snapshot = next;
     listeners.forEach((listener) => listener());
   };
+  // Автозбереження після кожної вдалої дії та кожного «Завершити хід» (I-24, правило 7).
+  // Гра не чекає на запис; збій сховища не зупиняє гру, лише вмикає позначку в знімку.
+  const autosave = (state: GameState) => {
+    if (!options.autosave) return;
+    let saving: Promise<boolean>;
+    try {
+      saving = options.autosave(state);
+    } catch {
+      saving = Promise.resolve(false);
+    }
+    void saving
+      .catch(() => false)
+      .then((ok) => {
+        if (snapshot.autosaveFailed === !ok) return;
+        publish({ ...snapshot, autosaveFailed: !ok });
+      });
+  };
 
   return {
     config,
@@ -54,7 +71,9 @@ export function createGameSession(
     },
     execute(command) {
       const result = executeCommand(snapshot.state, command, config);
-      if (result.ok) publish({ ...snapshot, state: result.value });
+      if (!result.ok) return result;
+      publish({ ...snapshot, state: result.value });
+      autosave(result.value);
       return result;
     },
     endTurn() {
@@ -62,21 +81,7 @@ export function createGameSession(
       if (!result.ok) return result;
       const state = result.value.state;
       publish({ ...snapshot, state, lastReport: result.value.report });
-      if (options.autosave) {
-        // Збій сховища не зупиняє гру: хід уже завершено, лише збереження не вдалося.
-        let saving: Promise<boolean>;
-        try {
-          saving = options.autosave(state);
-        } catch {
-          saving = Promise.resolve(false);
-        }
-        void saving
-          .catch(() => false)
-          .then((ok) => {
-            if (snapshot.autosaveFailed === !ok) return;
-            publish({ ...snapshot, autosaveFailed: !ok });
-          });
-      }
+      autosave(state);
       return { ok: true, value: result.value.report };
     },
   };

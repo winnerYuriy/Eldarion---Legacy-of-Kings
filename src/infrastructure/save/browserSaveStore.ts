@@ -1,6 +1,6 @@
 import type { SaveRecord, SaveStore } from '../../application/save/saveGame';
 
-/** Файл автозбереження у файловій системі браузера (OPFS), перезаписується після кожного ходу (I-24). */
+/** Файл автозбереження у файловій системі браузера (OPFS), перезаписується після кожної дії й кожного ходу (I-24). */
 export const AUTOSAVE_FILE = 'avtosave';
 /** Ключ запасного сховища, якщо браузер не має OPFS. */
 export const AUTOSAVE_KEY = 'eldarion.save.auto';

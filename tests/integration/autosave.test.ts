@@ -45,8 +45,8 @@ function memoryDirectory(initial: Record<string, string> = {}) {
   return { files, directory, writes: () => writes };
 }
 
-describe('автозбереження у файл avtosave після «Завершити хід» (I-24)', () => {
-  it('сесія зберігає стан нового ходу після кожного завершення ходу, не чекаючи запису', async () => {
+describe('автозбереження у файл avtosave після кожної дії й «Завершити хід» (I-24)', () => {
+  it('сесія зберігає стан після кожної вдалої дії й кожного завершення ходу, не чекаючи запису', async () => {
     const saved: GameState[] = [];
     const session = createGameSession(config, createInitialGameState(config), {
       autosave: (state) => {
@@ -54,15 +54,18 @@ describe('автозбереження у файл avtosave після «Зав�
         return Promise.resolve(true);
       },
     });
-    // Команди всередині ходу не зберігаються.
-    session.execute({ type: 'MoveArmy', armyId: 'army-player', x: 7, y: 18 });
-    expect(saved).toHaveLength(0);
+    // Вдала дія всередині ходу теж зберігається; невдала — ні.
+    expect(session.execute({ type: 'MoveArmy', armyId: 'army-player', x: 7, y: 18 }).ok).toBe(true);
+    expect(saved).toHaveLength(1);
+    expect(saved[0]?.armies.find((a) => a.id === 'army-player')?.position).toEqual({ x: 7, y: 18 });
+    expect(session.execute({ type: 'Nonsense' }).ok).toBe(false);
+    expect(saved).toHaveLength(1);
 
     session.endTurn();
     session.endTurn();
     await flush();
-    expect(saved.map((s) => s.turn)).toEqual([2, 3]);
-    expect(saved[1]).toBe(session.getSnapshot().state);
+    expect(saved.map((s) => s.turn)).toEqual([1, 2, 3]);
+    expect(saved[2]).toBe(session.getSnapshot().state);
     expect(session.getSnapshot().autosaveFailed).toBe(false);
   });
 
@@ -93,7 +96,7 @@ describe('автозбереження у файл avtosave після «Зав�
     await flush();
 
     expect([...disk.files.keys()]).toEqual([AUTOSAVE_FILE]);
-    expect(disk.writes()).toBe(2);
+    expect(disk.writes()).toBe(3);
     const read = await readSave(store, config);
     expect(read.status).toBe('ok');
     if (read.status !== 'ok') return;
