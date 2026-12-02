@@ -42,24 +42,37 @@ export const constructionTaskSchema = z.discriminatedUnion('kind', [
 ]);
 export type ConstructionTask = z.infer<typeof constructionTaskSchema>;
 
-/** Замовлення спорядження (GAME_BALANCE.md §7.1). Логіка — Етап 5. */
-export const equipmentOrderSchema = z.object({
+/**
+ * Спільні поля замовлень казарми й кузні (I-25): у кожної будівлі одна черга, замовлення
+ * виконуються по одному. `turnsWorked` — скільки ходів над замовленням уже працювали;
+ * скільки лишилося, рахується щоходу з поточною кількістю працівників.
+ */
+const workshopOrderBase = {
   id: idSchema,
   buildingId: idSchema,
+  turnsWorked: nonNegativeIntSchema,
+};
+
+/** Замовлення спорядження (GAME_BALANCE.md §7.1). */
+export const equipmentOrderSchema = z.object({
+  kind: z.literal('equipment'),
+  ...workshopOrderBase,
   equipmentId: idSchema,
   quantity: positiveIntSchema,
-  turnsRemaining: nonNegativeIntSchema,
 });
 export type EquipmentOrder = z.infer<typeof equipmentOrderSchema>;
 
-/** Замовлення найму (GAME_BALANCE.md §8.1). Логіка — Етап 5. */
+/** Замовлення найму (GAME_BALANCE.md §8.1): стоїть у спільній черзі казарми (I-25). */
 export const recruitmentOrderSchema = z.object({
-  id: idSchema,
+  kind: z.literal('recruitment'),
+  ...workshopOrderBase,
   unitTypeId: idSchema,
   count: positiveIntSchema,
-  turnsRemaining: nonNegativeIntSchema,
 });
 export type RecruitmentOrder = z.infer<typeof recruitmentOrderSchema>;
+
+export const workshopOrderSchema = z.discriminatedUnion('kind', [equipmentOrderSchema, recruitmentOrderSchema]);
+export type WorkshopOrder = z.infer<typeof workshopOrderSchema>;
 
 /** Поселення (TECHNICAL_DESIGN.md §6). */
 export const settlementSchema = z.object({
@@ -77,8 +90,8 @@ export const settlementSchema = z.object({
   /** Скільки слотів відкрито за ресурси на поточному рівні (GAME_BALANCE.md §4.1). */
   slotUnlocksThisTier: nonNegativeIntSchema,
   constructionQueue: z.array(constructionTaskSchema).max(3),
-  equipmentQueue: z.array(equipmentOrderSchema),
-  recruitmentQueue: z.array(recruitmentOrderSchema),
+  /** Черги казарми й кузні: спорядження й найм (GAME_BALANCE.md §7.1, §8.1; I-25). */
+  orderQueue: z.array(workshopOrderSchema).default([]),
   /** Обсяг торгівлі на ринку за поточний хід (GAME_BALANCE.md §5.4). */
   marketTradedThisTurn: resourceBundleSchema,
   garrisonArmyId: idSchema.nullable(),

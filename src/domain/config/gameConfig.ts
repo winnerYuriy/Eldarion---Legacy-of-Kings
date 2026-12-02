@@ -186,6 +186,9 @@ function checkReferences(config: GameConfig): DomainError[] {
     if (unit.equipmentId !== null && !equipmentIds.has(unit.equipmentId)) {
       errors.push(brokenReference(`units.${unit.id}`, 'equipmentId', 'equipment', unit.equipmentId));
     }
+    for (const required of unit.requiredBuildings) {
+      if (!buildingById.has(required)) errors.push(brokenReference(`units.${unit.id}`, 'requiredBuildings', 'buildings', required));
+    }
     const recruiter = buildingById.get(unit.recruitedAt);
     if (!recruiter) {
       errors.push(brokenReference(`units.${unit.id}`, 'recruitedAt', 'buildings', unit.recruitedAt));

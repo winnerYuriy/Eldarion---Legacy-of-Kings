@@ -1,6 +1,7 @@
 import type { GameConfig } from '../config/gameConfig';
 import { allocateId, findSettlement, type GameState } from '../game/gameState';
-import type { RecruitmentOrder, Settlement } from '../settlement/settlement';
+import type { EquipmentOrder, RecruitmentOrder, Settlement, WorkshopOrder } from '../settlement/settlement';
+import { orderTotalTurns } from './equipmentProduction';
 import { domainError } from '../shared/errors';
 import { fail, ok, type Result } from '../shared/result';
 import type { Id } from '../shared/schema';
@@ -82,44 +83,72 @@ function stackIds(state: GameState): { next: () => Id; state: () => GameState } 
   };
 }
 
-export interface RecruitmentProgress {
+export interface CompletedOrders {
+  readonly equipment: readonly EquipmentOrder[];
+  readonly recruitment: readonly RecruitmentOrder[];
+}
+
+export interface OrdersProgress {
   readonly state: GameState;
-  /** Завершені замовлення кожного поселення в порядку черги. */
-  readonly completed: Readonly<Record<Id, readonly RecruitmentOrder[]>>;
+  /** Завершені замовлення кожного поселення в порядку черг. */
+  readonly completed: Readonly<Record<Id, CompletedOrders>>;
 }
 
 /**
- * Фаза черг найму (TECHNICAL_DESIGN.md §8, крок 10): відлік усіх замовлень іде
- * одночасно; готові замовлення в порядку черги стають бійцями гарнізону
- * (доповнюють загони того самого типу до максимуму, решта — нові загони).
+ * Фаза черг казарми й кузні (TECHNICAL_DESIGN.md §8, кроки 9–10; I-25): у кожній будівлі
+ * працюють лише над першим замовленням. Тривалість рахується з нинішньою кількістю
+ * працівників; кузня без працівників стоїть. Готове спорядження йде на склад спорядження
+ * (місткість складу на нього не поширюється), готові новобранці — у гарнізон (доповнюють
+ * загони того самого типу до максимуму). Наступне замовлення почне роботу з наступного ходу.
  */
-export function progressRecruitment(state: GameState, config: GameConfig): RecruitmentProgress {
+export function progressOrders(state: GameState, config: GameConfig): OrdersProgress {
   let next = state;
-  const completed: Record<Id, RecruitmentOrder[]> = {};
+  const completed: Record<Id, CompletedOrders> = {};
 
   for (const original of state.settlements) {
-    if (original.recruitmentQueue.length === 0) continue;
-    const ready: RecruitmentOrder[] = [];
-    const waiting: RecruitmentOrder[] = [];
-    for (const order of original.recruitmentQueue) {
-      const remaining = Math.max(order.turnsRemaining - 1, 0);
-      if (remaining === 0) ready.push({ ...order, turnsRemaining: 0 });
-      else waiting.push({ ...order, turnsRemaining: remaining });
+    if (original.orderQueue.length === 0) continue;
+    const heads = new Set<Id>();
+    const queue: WorkshopOrder[] = [];
+    const doneEquipment: EquipmentOrder[] = [];
+    const doneRecruitment: RecruitmentOrder[] = [];
+    const equipment = { ...original.equipment };
+
+    for (const order of original.orderQueue) {
+      if (heads.has(order.buildingId)) {
+        queue.push(order);
+        continue;
+      }
+      heads.add(order.buildingId);
+      const total = orderTotalTurns(original, order, config);
+      if (total === null) {
+        queue.push(order);
+        continue;
+      }
+      const worked = order.turnsWorked + 1;
+      if (worked < total) {
+        queue.push({ ...order, turnsWorked: worked });
+      } else if (order.kind === 'equipment') {
+        equipment[order.equipmentId] = (equipment[order.equipmentId] ?? 0) + order.quantity;
+        doneEquipment.push({ ...order, turnsWorked: worked });
+      } else {
+        doneRecruitment.push({ ...order, turnsWorked: worked });
+      }
     }
+
     next = {
       ...next,
-      settlements: next.settlements.map((s) => (s.id === original.id ? { ...s, recruitmentQueue: waiting } : s)),
+      settlements: next.settlements.map((s) => (s.id === original.id ? { ...s, orderQueue: queue, equipment } : s)),
     };
-    if (ready.length === 0) continue;
-
-    const settlement = findSettlement(next, original.id) ?? original;
-    const ids = stackIds(next);
-    let stacks = [...(garrisonOf(next, settlement)?.unitStacks ?? [])];
-    for (const order of ready) {
-      stacks = mergeUnits(stacks, order.unitTypeId, order.count, config.army.recruitMorale, config.army.maxStackSize, ids.next);
+    if (doneRecruitment.length > 0) {
+      const settlement = findSettlement(next, original.id) ?? original;
+      const ids = stackIds(next);
+      let stacks = [...(garrisonOf(next, settlement)?.unitStacks ?? [])];
+      for (const order of doneRecruitment) {
+        stacks = mergeUnits(stacks, order.unitTypeId, order.count, config.army.recruitMorale, config.army.maxStackSize, ids.next);
+      }
+      next = withGarrisonStacks(ids.state(), settlement, stacks);
     }
-    next = withGarrisonStacks(ids.state(), settlement, stacks);
-    completed[original.id] = ready;
+    completed[original.id] = { equipment: doneEquipment, recruitment: doneRecruitment };
   }
   return { state: next, completed };
 }
@@ -127,7 +156,8 @@ export function progressRecruitment(state: GameState, config: GameConfig): Recru
 /**
  * Переводить цілий загін між армією героя й гарнізоном поселення (I-25). Можна, лише коли
  * армія героя стоїть у поселенні. Загін доповнює загін того самого типу до максимуму,
- * решта стає окремим загоном. Армія героя може лишитися без загонів (GAME_BALANCE.md §13).
+ * решта стає окремим загоном. Останній загін героя в гарнізон не передається — герой завжди
+ * має військо (рішення власника, I-25).
  */
 export function transferStack(state: GameState, settlementId: Id, stackId: Id, config: GameConfig): Result<GameState> {
   const settlement = findSettlement(state, settlementId);
@@ -140,6 +170,7 @@ export function transferStack(state: GameState, settlementId: Id, stackId: Id, c
   const fromGarrison = garrison?.unitStacks.find((s) => s.id === stackId);
   const stack = fromHero ?? fromGarrison;
   if (!stack) return fail(domainError('STACK_NOT_FOUND', { stackId }));
+  if (fromHero && heroArmy.unitStacks.length === 1) return fail(domainError('HERO_LAST_STACK', { stackId }));
 
   const source = fromHero ? heroArmy.unitStacks : (garrison?.unitStacks ?? []);
   const target = fromHero ? (garrison?.unitStacks ?? []) : heroArmy.unitStacks;

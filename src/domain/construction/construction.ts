@@ -10,7 +10,7 @@ import {
   type ResourceBundle,
 } from '../economy/resources';
 import { assignedTo, unassignWorkers } from '../population/population';
-import { storageCapacity } from '../settlement/capacity';
+import { housingCapacity, storageCapacity } from '../settlement/capacity';
 import { slotId } from '../settlement/initialSettlement';
 import { placeBuildingInSlot } from '../settlement/operations';
 import {
@@ -20,6 +20,7 @@ import {
   type BuildingSlot,
   type ConstructionTask,
   type Settlement,
+  type WorkshopOrder,
 } from '../settlement/settlement';
 import { domainError, type DomainError } from '../shared/errors';
 import { fail, ok, type Result } from '../shared/result';
@@ -344,11 +345,17 @@ export interface DemolishOutcome {
   readonly refund: ResourceBundle;
   /** Частина повернення, що не вмістилася на складі. */
   readonly overflow: ResourceBundle;
+  /** Скасовані замовлення будівлі — їхня вартість не повертається (I-25). */
+  readonly cancelledOrders: readonly WorkshopOrder[];
+  /** Скільки мешканців із скасованого найму повернулося у вільні (у межах житла). */
+  readonly returnedResidents: number;
 }
 
 /**
  * Миттєвий демонтаж активної споруди (GAME_BALANCE.md §4.2): звільняє слот,
- * повертає працівників у резерв і 50% вартості в межах місткості складу.
+ * повертає працівників у резерв і 50% вартості в межах місткості складу. Замовлення
+ * будівлі скасовуються без повернення золота, ресурсів і спорядження; мешканці зі
+ * скасованого найму повертаються у вільні в межах житла (рішення власника, I-25).
  */
 export function demolishBuilding(settlement: Settlement, buildingId: Id, config: GameConfig): Result<DemolishOutcome> {
   const building = findBuilding(settlement, buildingId);
@@ -359,11 +366,6 @@ export function demolishBuilding(settlement: Settlement, buildingId: Id, config:
   const definition = findBuildingDefinition(config, building.definitionId);
   if (!definition) return fail(domainError('BUILDING_DEFINITION_NOT_FOUND', { definitionId: building.definitionId }));
   if (!definition.demolishable) return fail(domainError('BUILDING_NOT_DEMOLISHABLE', { buildingId }));
-  // Будівлю з незавершеними замовленнями знести не можна: замовлення вже оплачені (I-25).
-  const hasOrders =
-    settlement.equipmentQueue.some((order) => order.buildingId === buildingId) ||
-    (definition.recruitment === true && settlement.recruitmentQueue.length > 0);
-  if (hasOrders) return fail(domainError('BUILDING_HAS_ORDERS', { buildingId }));
 
   let population = settlement.population;
   const workers = assignedTo(population, buildingId);
@@ -373,11 +375,25 @@ export function demolishBuilding(settlement: Settlement, buildingId: Id, config:
     population = released.value;
   }
 
-  const withoutBuilding: Settlement = {
+  const cancelledOrders = settlement.orderQueue.filter((order) => order.buildingId === buildingId);
+  const stripped: Settlement = {
     ...settlement,
     population,
     buildings: settlement.buildings.filter((b) => b.id !== buildingId),
     slots: settlement.slots.map((s) => (s.buildingId === buildingId ? { ...s, buildingId: null } : s)),
+    orderQueue: settlement.orderQueue.filter((order) => order.buildingId !== buildingId),
+  };
+  // Житло рахується вже без знесеної будівлі; хто не вміщається — іде з поселення.
+  const recruits = cancelledOrders.reduce((sum, order) => sum + (order.kind === 'recruitment' ? order.count : 0), 0);
+  const room = Math.max(housingCapacity(stripped, config) - population.civilians, 0);
+  const returnedResidents = Math.min(recruits, room);
+  const withoutBuilding: Settlement = {
+    ...stripped,
+    population: {
+      ...population,
+      civilians: population.civilians + returnedResidents,
+      unemployed: population.unemployed + returnedResidents,
+    },
   };
 
   const refund = demolishRefund(definition, config);
@@ -389,5 +405,7 @@ export function demolishBuilding(settlement: Settlement, buildingId: Id, config:
     settlement: { ...withoutBuilding, resources: credited.value.stock },
     refund,
     overflow: credited.value.overflow,
+    cancelledOrders,
+    returnedResidents,
   });
 }

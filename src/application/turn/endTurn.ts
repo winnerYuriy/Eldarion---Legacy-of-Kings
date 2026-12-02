@@ -1,6 +1,5 @@
 import type { GameConfig } from '../../domain/config/gameConfig';
-import { progressEquipment } from '../../domain/army/equipmentProduction';
-import { progressRecruitment } from '../../domain/army/garrison';
+import { progressOrders } from '../../domain/army/garrison';
 import { progressConstruction } from '../../domain/construction/construction';
 import type { EconomyReport } from '../../domain/economy/settlementEconomy';
 import { MORALE_MIN } from '../../domain/army/unitStack';
@@ -38,11 +37,11 @@ export interface EndTurnResult {
  * стосуються поселення:
  *   5–7, 11 — економічна фаза (виробництво, дохід, їжа, утримання, приріст);
  *   8 — будівельна черга;
- *   9 — черги спорядження казарми й кузні;
- *   10 — черга найму: новобранці приходять у гарнізон;
  *   скидання лімітів ринку за хід;
  *   12 — мораль армій за нестачу їжі чи золота (−5 за хід, не більше, I-23);
  *   відновлення запасу руху армій (§11);
+ *   9–10 — черги казарми й кузні: спорядження на склад, новобранці в гарнізон.
+ *          Ідуть після моралі, щоб новобранців цього ходу штраф не зачепив (I-25);
  *   14–15 — наступний хід.
  * AI, події та перемога додаються на Етапах 6–7.
  */
@@ -51,27 +50,11 @@ export function endPlayerTurn(state: GameState, config: GameConfig): Result<EndT
   if (!economy.ok) return economy;
 
   const construction = new Map<Id, readonly ConstructionTask[]>();
-  const equipment = new Map<Id, readonly EquipmentOrder[]>();
   const settlements = economy.value.state.settlements.map((settlement) => {
     const built = progressConstruction(settlement, config);
-    const crafted = progressEquipment(built.settlement, config);
     construction.set(settlement.id, built.completed);
-    equipment.set(settlement.id, crafted.completed);
-    return { ...crafted.settlement, marketTradedThisTurn: {} };
+    return { ...built.settlement, marketTradedThisTurn: {} };
   });
-  const recruitment = progressRecruitment({ ...economy.value.state, settlements }, config);
-
-  const reports: Record<Id, SettlementTurnReport> = {};
-  for (const settlement of settlements) {
-    const economyReport = economy.value.reports[settlement.id];
-    if (!economyReport) continue;
-    reports[settlement.id] = {
-      economy: economyReport,
-      completedConstruction: construction.get(settlement.id) ?? [],
-      completedEquipment: equipment.get(settlement.id) ?? [],
-      completedRecruitment: recruitment.completed[settlement.id] ?? [],
-    };
-  }
 
   // Мораль: −5 за хід, якщо бракує їжі або золота на утримання; обидві нестачі
   // разом теж дають лише −5 (I-23).
@@ -80,8 +63,8 @@ export function endPlayerTurn(state: GameState, config: GameConfig): Result<EndT
     const report = economy.value.reports[settlement.id];
     if (report && (report.foodDeficit || report.goldDeficit)) moralePenalty.set(settlement.ownerId, DEFICIT_MORALE_PENALTY);
   }
-  const heroes = recruitment.state.heroes;
-  const armies = recruitment.state.armies.map((army) => {
+  const heroes = economy.value.state.heroes;
+  const armies = economy.value.state.armies.map((army) => {
     const penalty = moralePenalty.get(army.ownerId) ?? 0;
     return {
       ...army,
@@ -93,8 +76,23 @@ export function endPlayerTurn(state: GameState, config: GameConfig): Result<EndT
     };
   });
 
+  const orders = progressOrders({ ...economy.value.state, settlements, armies }, config);
+
+  const reports: Record<Id, SettlementTurnReport> = {};
+  for (const settlement of settlements) {
+    const economyReport = economy.value.reports[settlement.id];
+    if (!economyReport) continue;
+    const completed = orders.completed[settlement.id];
+    reports[settlement.id] = {
+      economy: economyReport,
+      completedConstruction: construction.get(settlement.id) ?? [],
+      completedEquipment: completed?.equipment ?? [],
+      completedRecruitment: completed?.recruitment ?? [],
+    };
+  }
+
   return ok({
-    state: { ...recruitment.state, armies, turn: state.turn + 1 },
+    state: { ...orders.state, turn: state.turn + 1 },
     report: { turn: state.turn, settlements: reports },
   });
 }

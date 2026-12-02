@@ -1,6 +1,6 @@
-import { craftingWorkers, equipmentOrderTurns, ordersOf } from '../../domain/army/equipmentProduction';
+import { craftingWorkers, equipmentOrderTurns, orderEtas, ordersOf } from '../../domain/army/equipmentProduction';
 import { garrisonOf, heroArmyIn } from '../../domain/army/garrison';
-import { pendingRecruits, recruitmentAccessErrors } from '../../domain/army/recruitment';
+import { pendingRecruits, recruitmentAccessErrors, recruitmentOrders } from '../../domain/army/recruitment';
 import { stackCountAfterMerge } from '../../domain/army/stacks';
 import type { UnitStack } from '../../domain/army/unitStack';
 import { armyFoodDemand, armyGoldUpkeep } from '../../domain/army/upkeep';
@@ -22,7 +22,7 @@ import {
 import { findHero, findSettlement, type GameState } from '../../domain/game/gameState';
 import { assignedTo } from '../../domain/population/population';
 import { housingCapacity, storageCapacity } from '../../domain/settlement/capacity';
-import type { Settlement } from '../../domain/settlement/settlement';
+import { activeBuildings, type Settlement } from '../../domain/settlement/settlement';
 import type { DomainErrorCode } from '../../domain/shared/errors';
 import type { Id, Tier } from '../../domain/shared/schema';
 import { economyContextFor } from '../turn/economyPhase';
@@ -49,6 +49,8 @@ export interface SlotBuildingView {
   readonly canRemoveWorker: boolean;
   readonly demolishable: boolean;
   readonly refund: ResourceBundle;
+  /** Замовлення в черзі будівлі — знесення їх скасує (I-25). */
+  readonly pendingOrders: number;
 }
 
 export interface SlotView {
@@ -125,6 +127,8 @@ export interface RecruitOptionView {
   readonly maxCount: number;
   readonly available: boolean;
   readonly blockedBy: readonly DomainErrorCode[];
+  /** Будівлі (ID визначень), яких бракує для найму. */
+  readonly missingBuildings: readonly Id[];
 }
 
 export interface RecipeView {
@@ -137,11 +141,15 @@ export interface RecipeView {
   readonly maxQuantity: number;
 }
 
-export interface EquipmentOrderView {
+/** Замовлення в черзі казарми чи кузні: спорядження або найм (I-25). */
+export interface WorkshopOrderView {
   readonly id: Id;
-  readonly equipmentId: Id;
-  readonly quantity: number;
-  readonly turnsRemaining: number;
+  readonly kind: 'equipment' | 'recruitment';
+  /** ID спорядження або типу юніта — залежно від `kind`. */
+  readonly itemId: Id;
+  readonly amount: number;
+  /** Ходів до готовності з урахуванням черги; null — черга стоїть. */
+  readonly turnsRemaining: number | null;
   readonly inProgress: boolean;
 }
 
@@ -153,7 +161,7 @@ export interface WorkshopView {
   /** Працівники, що виготовляють спорядження (казарма — завжди 2). */
   readonly workers: number;
   readonly recipes: readonly RecipeView[];
-  readonly queue: readonly EquipmentOrderView[];
+  readonly queue: readonly WorkshopOrderView[];
   readonly queueLimit: number;
   readonly queueFull: boolean;
 }
@@ -171,7 +179,8 @@ export interface ArmyView {
     readonly id: Id;
     readonly unitTypeId: Id;
     readonly count: number;
-    readonly turnsRemaining: number;
+    /** Ходів до прибуття; null — черга казарми стоїть. */
+    readonly turnsRemaining: number | null;
   }[];
   /** Утримання всіх армій гравця за хід. */
   readonly upkeep: { readonly food: number; readonly gold: number };
@@ -224,6 +233,7 @@ function slotViews(settlement: Settlement, config: GameConfig): SlotView[] {
         canRemoveWorker: workers > 0,
         demolishable: active && (definition?.demolishable ?? false),
         refund: definition ? demolishRefund(definition, config) : {},
+        pendingOrders: ordersOf(settlement, instance.id).length,
       },
     };
   });
@@ -317,7 +327,13 @@ function recruitOptions(settlement: Settlement, garrison: readonly UnitStack[], 
     stackCountAfterMerge(garrison, [...pending, { unitTypeId, count }], rules.maxStackSize) <= rules.maxStacksPerArmy;
 
   return config.units.map((unit) => {
-    const blockedBy: DomainErrorCode[] = recruitmentAccessErrors(settlement, unit).map((e) => e.code);
+    const access = recruitmentAccessErrors(settlement, unit);
+    const blockedBy: DomainErrorCode[] = access.map((e) => e.code);
+    const missingBuildings = access.flatMap((e) =>
+      e.code === 'RECRUITMENT_BUILDING_REQUIRED' && typeof e.details?.buildingId === 'string' ? [e.details.buildingId] : [],
+    );
+    const barracks = activeBuildings(settlement).find((b) => b.definitionId === unit.recruitedAt);
+    if (barracks && ordersOf(settlement, barracks.id).length >= rules.maxOrdersPerBuilding) blockedBy.push('QUEUE_FULL');
     const equipmentStock = unit.equipmentId === null ? Infinity : (settlement.equipment[unit.equipmentId] ?? 0);
     const affordable = affordableTimes(settlement.resources, unit.recruitCost);
     if (settlement.population.unemployed < rules.minRecruitCount) blockedBy.push('NOT_ENOUGH_FREE_WORKERS');
@@ -343,11 +359,12 @@ function recruitOptions(settlement: Settlement, garrison: readonly UnitStack[], 
       maxCount: available ? maxCount : 0,
       available,
       blockedBy,
+      missingBuildings,
     };
   });
 }
 
-function workshopViews(settlement: Settlement, config: GameConfig): WorkshopView[] {
+function workshopViews(settlement: Settlement, config: GameConfig, etas: Map<Id, number | null>): WorkshopView[] {
   const rules = config.army;
   return settlement.buildings.flatMap((building) => {
     const definition = findBuildingDefinition(config, building.definitionId);
@@ -370,13 +387,14 @@ function workshopViews(settlement: Settlement, config: GameConfig): WorkshopView
           })),
         queue: queue.map((order, index) => ({
           id: order.id,
-          equipmentId: order.equipmentId,
-          quantity: order.quantity,
-          turnsRemaining: order.turnsRemaining,
+          kind: order.kind,
+          itemId: order.kind === 'equipment' ? order.equipmentId : order.unitTypeId,
+          amount: order.kind === 'equipment' ? order.quantity : order.count,
+          turnsRemaining: etas.get(order.id) ?? null,
           inProgress: index === 0,
         })),
-        queueLimit: rules.maxEquipmentOrdersPerBuilding,
-        queueFull: queue.length >= rules.maxEquipmentOrdersPerBuilding,
+        queueLimit: rules.maxOrdersPerBuilding,
+        queueFull: queue.length >= rules.maxOrdersPerBuilding,
       },
     ];
   });
@@ -391,6 +409,7 @@ function armyView(state: GameState, settlement: Settlement, config: GameConfig):
   const heroName = (heroInFort?.heroId ? findHero(state, heroInFort.heroId)?.name : undefined) ?? hero?.name;
   const armyStacks = economyContextFor(state, settlement, config).armyStacks;
   const food = armyFoodDemand(armyStacks, config);
+  const etas = orderEtas(settlement, config);
 
   return {
     garrison: garrison.map(stackView),
@@ -402,15 +421,15 @@ function armyView(state: GameState, settlement: Settlement, config: GameConfig):
     maxStackSize: rules.maxStackSize,
     maxOrderQuantity: rules.maxEquipmentOrderQuantity,
     equipment: config.equipment.map((e) => ({ equipmentId: e.id, count: settlement.equipment[e.id] ?? 0 })),
-    recruitmentQueue: settlement.recruitmentQueue.map(({ id, unitTypeId, count, turnsRemaining }) => ({
+    recruitmentQueue: recruitmentOrders(settlement).map(({ id, unitTypeId, count }) => ({
       id,
       unitTypeId,
       count,
-      turnsRemaining,
+      turnsRemaining: etas.get(id) ?? null,
     })),
     upkeep: { food: food.ok ? food.value : 0, gold: armyGoldUpkeep(armyStacks, config) },
     recruitOptions: recruitOptions(settlement, garrison, config),
-    workshops: workshopViews(settlement, config),
+    workshops: workshopViews(settlement, config, etas),
   };
 }
 

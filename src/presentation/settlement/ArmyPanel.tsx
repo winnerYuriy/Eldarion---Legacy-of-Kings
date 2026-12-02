@@ -10,14 +10,18 @@ function StackList({
   canAct,
   onAct,
   empty,
+  keepLast = false,
 }: {
   stacks: readonly StackView[];
   action: string;
   canAct: boolean;
+  /** Останній загін не передається (армія героя, I-25). */
+  keepLast?: boolean;
   onAct: (stackId: string) => void;
   empty: string;
 }) {
   if (stacks.length === 0) return <p className="note">{empty}</p>;
+  const locked = keepLast && stacks.length === 1;
   return (
     <ul className="stack-list">
       {stacks.map((stack) => (
@@ -32,6 +36,8 @@ function StackList({
             <button
               type="button"
               className="button button--small"
+              disabled={locked}
+              title={locked ? t.heroLastStack : undefined}
               aria-label={`${action}: ${unitName(stack.unitTypeId)} ${stack.count}`}
               onClick={() => onAct(stack.id)}
             >
@@ -44,7 +50,7 @@ function StackList({
   );
 }
 
-/** Панель «Військо» в поселенні: гарнізон, армія героя у фортеці, найм у дорозі, спорядження, утримання. */
+/** Панель «Військо» в поселенні: гарнізон, армія героя у фортеці, найм у черзі казарми, спорядження, утримання. */
 export function ArmyPanel({ army, onTransfer }: { army: ArmyView; onTransfer: (stackId: string) => void }) {
   const heroPresent = army.hero?.present ?? false;
   const equipment = army.equipment.filter((e) => e.count > 0);
@@ -66,7 +72,14 @@ export function ArmyPanel({ army, onTransfer }: { army: ArmyView; onTransfer: (s
           </h3>
           <div data-army="hero">
             {heroPresent ? (
-              <StackList stacks={army.hero.stacks} action={t.toGarrison} canAct onAct={onTransfer} empty={t.heroEmpty} />
+              <StackList
+                stacks={army.hero.stacks}
+                action={t.toGarrison}
+                canAct
+                keepLast
+                onAct={onTransfer}
+                empty={t.heroEmpty}
+              />
             ) : (
               <p className="note">{t.heroAway}</p>
             )}
@@ -76,7 +89,13 @@ export function ArmyPanel({ army, onTransfer }: { army: ArmyView; onTransfer: (s
 
       {army.recruitmentQueue.length > 0 && (
         <p data-army="arriving">
-          ⏳ {t.arriving}: {army.recruitmentQueue.map((order) => `${unitName(order.unitTypeId)} ${order.count}`).join(', ')}
+          {t.arriving}:{' '}
+          {army.recruitmentQueue
+            .map(
+              (order) =>
+                `${unitName(order.unitTypeId)} ${order.count} (${order.turnsRemaining === null ? `⏸ ${t.paused}` : `⏳ ${order.turnsRemaining}`})`,
+            )
+            .join(', ')}
         </p>
       )}
 

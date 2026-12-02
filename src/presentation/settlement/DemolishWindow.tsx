@@ -34,6 +34,11 @@ export function DemolishWindow({ building, onConfirm, onClose }: DemolishWindowP
         {t.demolishRefund}: {costText(building.refund) || '—'}
       </p>
       <p className="note">{t.demolishNote}</p>
+      {building.pendingOrders > 0 && (
+        <p className="build-option__reason" data-warning="orders">
+          ⚠ {t.demolishOrders}: {building.pendingOrders}. {t.demolishOrdersNote}
+        </p>
+      )}
     </Window>
   );
 }

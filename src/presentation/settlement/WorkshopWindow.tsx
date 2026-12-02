@@ -7,7 +7,7 @@ import {
   type RecruitOptionView,
   type WorkshopView,
 } from '../../application/queries/settlementView';
-import { scaleCost } from './armyFormat';
+import { scaleCost, unitName } from './armyFormat';
 import { Window } from '../ui/Window';
 import { buildingIcon, buildingName, costText } from './format';
 import { Stepper } from './Stepper';
@@ -27,6 +27,7 @@ const clamp = (value: number, min: number, max: number) => Math.min(Math.max(val
 function recruitReason(option: RecruitOptionView): string | null {
   if (option.available) return null;
   if (option.blockedBy.includes('TIER_TOO_LOW')) return `${ts.requiresTier} ${option.tier}`;
+  if (option.missingBuildings.length > 0) return `${t.requires}: ${option.missingBuildings.map(buildingName).join(', ')}`;
   const code = option.blockedBy[0];
   return (code && strings.errors[code]) ?? strings.errors['unknown'] ?? null;
 }
@@ -45,7 +46,7 @@ export function WorkshopWindow({ workshop, army, run, onClose }: WorkshopWindowP
           <p className="note">{t.recruitHint}</p>
           <ul className="build-list">
             {army.recruitOptions.map((option) => {
-              const unitName = strings.units[option.unitTypeId] ?? option.unitTypeId;
+              const name = unitName(option.unitTypeId);
               const count = clamp(counts[option.unitTypeId] ?? army.minRecruitCount, army.minRecruitCount, option.maxCount);
               const reason = recruitReason(option);
               return (
@@ -55,7 +56,7 @@ export function WorkshopWindow({ workshop, army, run, onClose }: WorkshopWindowP
                   data-unit={option.unitTypeId}
                 >
                   <div className="build-option__info">
-                    <p className="build-option__name">{unitName}</p>
+                    <p className="build-option__name">{name}</p>
                     <p className="unit-stats">
                       {(['hp', 'attack', 'armor', 'movement', 'range'] as const).map((stat) => (
                         <span key={stat} title={t.stats[stat]}>
@@ -81,14 +82,14 @@ export function WorkshopWindow({ workshop, army, run, onClose }: WorkshopWindowP
                       value={count}
                       min={army.minRecruitCount}
                       max={option.maxCount}
-                      label={unitName}
+                      label={name}
                       onChange={(value) => setCounts((c) => ({ ...c, [option.unitTypeId]: value }))}
                     />
                     <button
                       type="button"
                       className="button button--small button--primary"
                       disabled={!option.available}
-                      aria-label={`${t.recruit}: ${unitName}`}
+                      aria-label={`${t.recruit}: ${name}`}
                       onClick={() => run({ type: 'QueueRecruitment', unitTypeId: option.unitTypeId, count })}
                     >
                       {t.recruit} {option.available ? count : ''}
@@ -175,11 +176,18 @@ export function WorkshopWindow({ workshop, army, run, onClose }: WorkshopWindowP
         ) : (
           <ol className="queue">
             {workshop.queue.map((order) => (
-              <li key={order.id} className={order.inProgress ? 'queue__item queue__item--active' : 'queue__item'}>
+              <li
+                key={order.id}
+                className={order.inProgress ? 'queue__item queue__item--active' : 'queue__item'}
+                data-order={order.kind}
+              >
                 <span>
-                  {strings.equipment[order.equipmentId]?.icon} {strings.equipment[order.equipmentId]?.name} × {order.quantity}
+                  {order.kind === 'equipment'
+                    ? `${strings.equipment[order.itemId]?.icon ?? ''} ${strings.equipment[order.itemId]?.name ?? order.itemId}`
+                    : `🪖 ${unitName(order.itemId)}`}{' '}
+                  × {order.amount}
                 </span>
-                <span className="queue__turns">⏳ {order.turnsRemaining}</span>
+                <span className="queue__turns">{order.turnsRemaining === null ? `⏸ ${t.paused}` : `⏳ ${order.turnsRemaining}`}</span>
               </li>
             ))}
           </ol>

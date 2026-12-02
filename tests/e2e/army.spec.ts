@@ -44,11 +44,15 @@ test.describe('військо й найм (Етап 5)', () => {
     // Списоносцям потрібні списи — без них найм недоступний.
     await expect(barracksWindow(page).getByRole('button', { name: 'Найняти: Списоносці' })).toBeDisabled();
     await expect(barracksWindow(page).locator('[data-unit=spearman]')).toContainText('Не вистачає спорядження');
+    // Мечникам (рівень II) потрібні ще й рівень фортеці та кузня.
+    await expect(barracksWindow(page).locator('[data-unit=swordsman]')).toContainText('Потрібен рівень 2');
+    // Найм стоїть у спільній черзі казарми.
+    await expect(barracksWindow(page).locator('[data-order=recruitment]')).toContainText('Ополченці × 6');
     await barracksWindow(page).getByRole('button', { name: 'Закрити' }).click();
 
     await expect(resource(page, 'gold')).toHaveText(String(gold - 6 * 8));
     await expect(resource(page, 'population')).toHaveText(String(population - 6));
-    await expect(armyPanel(page)).toContainText('Прибудуть наступного ходу: Ополченці 6');
+    await expect(armyPanel(page)).toContainText('У черзі казарми: Ополченці 6 (⏳ 1)');
 
     await endTurn(page);
     await expect(page.locator('[data-panel=turn-report]')).toContainText('Прибули в гарнізон: Ополченці 6');
@@ -57,7 +61,29 @@ test.describe('військо й найм (Етап 5)', () => {
 
     await garrison.getByRole('button', { name: 'До героя: Ополченці 6' }).click();
     await expect(armyPanel(page)).toContainText('Гарнізон порожній');
-    await expect(armyPanel(page).locator('[data-army=hero]')).toContainText('Ополченці: 14');
+    const hero = armyPanel(page).locator('[data-army=hero]');
+    await expect(hero).toContainText('Ополченці: 14');
+    // Останній загін героя лишається з ним (I-25).
+    await expect(hero.getByRole('button', { name: 'У гарнізон: Ополченці 14' })).toBeDisabled();
+  });
+
+  test('найм чекає в черзі казарми після списів; знесення попереджає про замовлення', async ({ page }) => {
+    await campaignWithBarracks(page);
+    await slot(page, 'slot-5').getByRole('button', { name: 'Відкрити: Казарма' }).click();
+    const spear = barracksWindow(page).locator('[data-recipe=spear]');
+    await spear.getByRole('spinbutton').fill('4');
+    await spear.getByRole('button', { name: "Замовити: Дерев'яний спис" }).click();
+    await barracksWindow(page).locator('[data-unit=militia]').getByRole('button', { name: 'Найняти: Ополченці' }).click();
+    const orders = barracksWindow(page).locator('[data-panel=orders]');
+    await expect(orders.locator('[data-order=equipment]')).toContainText('⏳ 2');
+    await expect(orders.locator('[data-order=recruitment]')).toContainText('⏳ 3');
+    await barracksWindow(page).getByRole('button', { name: 'Закрити' }).click();
+    await expect(armyPanel(page)).toContainText('У черзі казарми: Ополченці 5 (⏳ 3)');
+
+    await slot(page, 'slot-5').getByRole('button', { name: 'Знести: Казарма' }).click();
+    const demolish = page.getByRole('dialog', { name: 'Знести будівлю?' });
+    await expect(demolish.locator('[data-warning=orders]')).toContainText('Замовлень у черзі: 2');
+    await demolish.getByRole('button', { name: 'Скасувати' }).click();
   });
 
   test('списи в казармі: замовлення, черга й готові предмети на складі', async ({ page }) => {

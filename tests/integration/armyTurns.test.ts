@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { garrisonOf } from '../../src/domain/army/garrison';
 import { createGameSession } from '../../src/application/session/gameSession';
 import { resolveEconomyPhase } from '../../src/application/turn/economyPhase';
-import { gameStateSchema } from '../../src/domain/game/gameState';
+import { endPlayerTurn } from '../../src/application/turn/endTurn';
+import { orderEtas } from '../../src/domain/army/equipmentProduction';
+import { gameStateSchema, replaceSettlement } from '../../src/domain/game/gameState';
 import { checkSettlementInvariants } from '../../src/domain/settlement/invariants';
 import { loadGameConfig } from '../../src/infrastructure/config/loadGameConfig';
 
@@ -29,7 +31,8 @@ describe('військо й найм через сесію гри (MVP_ROADMAP.m
 
     // 6 списів у казармі: 1 × ceil(6 / 2) = 3 ходи.
     run({ type: 'QueueEquipment', buildingId: barracksId, equipmentId: 'spear', quantity: 6 });
-    expect(settlement().equipmentQueue[0]?.turnsRemaining).toBe(3);
+    expect(settlement().orderQueue[0]).toMatchObject({ kind: 'equipment', turnsWorked: 0 });
+    expect(orderEtas(settlement(), config).get('order-2')).toBe(3);
     session.endTurn();
     session.endTurn();
     const ready = session.endTurn();
@@ -47,7 +50,9 @@ describe('військо й найм через сесію гри (MVP_ROADMAP.m
     expect(arrival.ok).toBe(true);
     if (!arrival.ok) return;
     const report = arrival.value.settlements[FORT]!;
-    expect(report.completedRecruitment).toEqual([{ id: 'order-3', unitTypeId: 'spearman', count: 6, turnsRemaining: 0 }]);
+    expect(report.completedRecruitment).toEqual([
+      { kind: 'recruitment', id: 'order-3', buildingId: barracksId, unitTypeId: 'spearman', count: 6, turnsWorked: 1 },
+    ]);
     const upkeep = (r: typeof report) => r.economy.log.filter((e) => e.reason === 'armyUpkeep').reduce((sum, e) => sum + e.amount, 0);
     expect(upkeep(report)).toBe(-2); // ceil(8 / 4)
 
@@ -78,5 +83,25 @@ describe('військо й найм через сесію гри (MVP_ROADMAP.m
     expect(session.execute({ type: 'MoveArmy', armyId: 'army-player', x: 7, y: 18 }).ok).toBe(true);
     const away = session.execute({ type: 'TransferStack', settlementId: FORT, stackId: 'army-player-stack-1' });
     expect(away.ok || away.errors[0]?.code).toBe('HERO_NOT_IN_SETTLEMENT');
+  });
+
+  it('штраф моралі за нестачу не зачіпає новобранців, що прибули цього ходу (I-25)', () => {
+    const { session, run, settlement } = sessionWithBarracks();
+    run({ type: 'QueueRecruitment', unitTypeId: 'militia', count: 5 });
+    // Без золота й їжі, з великим військом героя: нестача — мораль армій падає на 5.
+    const poor = replaceSettlement(session.getSnapshot().state, { ...settlement(), resources: { ...settlement().resources, gold: 0, food: 0 } });
+    const big = Array.from({ length: 5 }, (_, i) => ({ id: `big-${i}`, unitTypeId: 'militia', count: 20, morale: 60 }));
+    const broke = { ...poor, armies: poor.armies.map((a) => (a.id === 'army-player' ? { ...a, unitStacks: big } : a)) };
+    const heroMorale = broke.armies.find((a) => a.id === 'army-player')!.unitStacks[0]!.morale;
+
+    const result = endPlayerTurn(broke, config);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const economy = result.value.report.settlements[FORT]?.economy;
+    expect(economy?.foodDeficit || economy?.goldDeficit).toBe(true);
+    const state = result.value.state;
+    expect(state.armies.find((a) => a.id === 'army-player')?.unitStacks[0]?.morale).toBe(heroMorale - 5);
+    const fort = state.settlements[0]!;
+    expect(garrisonOf(state, fort)?.unitStacks.map((st) => st.morale)).toEqual([config.army.recruitMorale]);
   });
 });

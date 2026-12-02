@@ -23,5 +23,7 @@ export const unitDefinitionSchema = z.object({
   equipmentId: idSchema.nullable(),
   /** Будівля, що наймає юніт. */
   recruitedAt: idSchema,
+  /** Інші будівлі, що мають бути активними для найму (юнітам рівня II — кузня, I-25). */
+  requiredBuildings: z.array(idSchema).default([]),
 });
 export type UnitDefinition = z.infer<typeof unitDefinitionSchema>;

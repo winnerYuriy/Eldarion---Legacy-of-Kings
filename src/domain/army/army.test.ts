@@ -4,12 +4,13 @@ import { deepFreeze } from '../../../tests/fixtures/deepFreeze';
 import { settlementWith, withActiveBuilding } from '../../../tests/fixtures/settlements';
 import { demolishBuilding } from '../construction/construction';
 import { createInitialGameState, replaceSettlement, type GameState } from '../game/gameState';
+import { housingCapacity } from '../settlement/capacity';
 import { checkSettlementInvariants } from '../settlement/invariants';
 import { unassignWorkersFromBuilding } from '../settlement/operations';
 import type { Settlement } from '../settlement/settlement';
 import type { Result } from '../shared/result';
-import { equipmentOrderTurns, progressEquipment, queueEquipmentOrder } from './equipmentProduction';
-import { garrisonOf, progressRecruitment, transferStack } from './garrison';
+import { equipmentOrderTurns, orderEtas, queueEquipmentOrder } from './equipmentProduction';
+import { garrisonOf, progressOrders, transferStack } from './garrison';
 import { queueRecruitment } from './recruitment';
 import { mergeUnits } from './stacks';
 import type { UnitStack } from './unitStack';
@@ -49,6 +50,24 @@ function withForge(workers = 2): Settlement {
 const BARRACKS = 'test-barracks-slot-5';
 const FORGE = 'test-forge-slot-6';
 
+function gameWith(settlement: Settlement): GameState {
+  return replaceSettlement(createInitialGameState(config), settlement);
+}
+
+/** Один хід черг казарми й кузні для окремого поселення. */
+function progress(settlement: Settlement) {
+  const result = progressOrders(gameWith(settlement), config);
+  const next = result.state.settlements.find((x) => x.id === settlement.id);
+  if (!next) throw new Error('settlement lost');
+  return { state: result.state, settlement: next, completed: result.completed[settlement.id] };
+}
+
+/** Більше вільних мешканців (у стартовому поселенні їх 20). */
+const morePeople = (extra: number) => (x: Settlement): Settlement => ({
+  ...x,
+  population: { ...x.population, civilians: x.population.civilians + extra, unemployed: x.population.unemployed + extra },
+});
+
 describe('злиття загонів (GAME_BALANCE.md §8.1, I-25)', () => {
   const ids = () => {
     let n = 0;
@@ -86,7 +105,10 @@ describe('виробництво спорядження (GAME_BALANCE.md §7.1)'
     const settlement = withBarracks();
     const next = value(queueEquipmentOrder(settlement, BARRACKS, 'spear', 5, 'o-1', config));
     expect(next.resources.wood).toBe(settlement.resources.wood - 10);
-    expect(next.equipmentQueue).toEqual([{ id: 'o-1', buildingId: BARRACKS, equipmentId: 'spear', quantity: 5, turnsRemaining: 3 }]);
+    expect(next.orderQueue).toEqual([
+      { kind: 'equipment', id: 'o-1', buildingId: BARRACKS, equipmentId: 'spear', quantity: 5, turnsWorked: 0 },
+    ]);
+    expect(orderEtas(next, config).get('o-1')).toBe(3);
     expect(checkSettlementInvariants(next, config)).toEqual([]);
   });
 
@@ -109,28 +131,71 @@ describe('виробництво спорядження (GAME_BALANCE.md §7.1)'
     s = value(queueEquipmentOrder(s, BARRACKS, 'spear', 2, 'o-1', config)); // 1 хід
     s = value(queueEquipmentOrder(s, BARRACKS, 'bow', 2, 'o-2', config)); // 1 хід, після списів
     s = value(queueEquipmentOrder(s, FORGE, 'shield', 2, 'o-3', config)); // 1 хід, паралельно
+    expect([...orderEtas(s, config).values()]).toEqual([1, 2, 1]);
 
-    const first = progressEquipment(s, config);
-    expect(first.completed.map((o) => o.id)).toEqual(['o-1', 'o-3']);
+    const first = progress(s);
+    expect(first.completed?.equipment.map((o) => o.id)).toEqual(['o-1', 'o-3']);
     expect(first.settlement.equipment).toMatchObject({ spear: 2, shield: 2, bow: 0 });
-    expect(first.settlement.equipmentQueue.map((o) => o.id)).toEqual(['o-2']);
+    expect(first.settlement.orderQueue.map((o) => o.id)).toEqual(['o-2']);
 
-    const second = progressEquipment(first.settlement, config);
-    expect(second.completed.map((o) => o.id)).toEqual(['o-2']);
+    const second = progress(first.settlement);
+    expect(second.completed?.equipment.map((o) => o.id)).toEqual(['o-2']);
     expect(second.settlement.equipment['bow']).toBe(2);
   });
 
   it('кузня без працівників ставить замовлення на паузу', () => {
     const ordered = value(queueEquipmentOrder(withForge(1), FORGE, 'sword', 1, 'o-1', config));
     const idle = value(unassignWorkersFromBuilding(ordered, FORGE, 1));
-    const paused = progressEquipment(idle, config);
-    expect(paused.completed).toEqual([]);
-    expect(paused.settlement.equipmentQueue[0]?.turnsRemaining).toBe(2);
+    const paused = progress(idle);
+    expect(paused.completed?.equipment).toEqual([]);
+    expect(paused.settlement.orderQueue[0]?.turnsWorked).toBe(0);
+    expect(orderEtas(idle, config).get('o-1')).toBeNull();
   });
 
-  it('будівлю з незавершеними замовленнями знести не можна', () => {
-    const ordered = value(queueEquipmentOrder(withBarracks(), BARRACKS, 'spear', 1, 'o-1', config));
-    expect(errorCode(demolishBuilding(ordered, BARRACKS, config))).toBe('BUILDING_HAS_ORDERS');
+  it('тривалість щоходу перераховується з нинішньою кількістю працівників (I-25)', () => {
+    // 2 мечі, 1 працівник: 2 × ceil(2/1) = 4 ходи.
+    const ordered = value(queueEquipmentOrder(withForge(1), FORGE, 'sword', 2, 'o-1', config));
+    expect(orderEtas(ordered, config).get('o-1')).toBe(4);
+    const afterOne = progress(ordered).settlement;
+    expect(orderEtas(afterOne, config).get('o-1')).toBe(3);
+    // Другий працівник: 2 × ceil(2/2) = 2 ходи разом, один уже відпрацьовано.
+    const helped = deepFreeze({
+      ...afterOne,
+      population: {
+        ...afterOne.population,
+        unemployed: afterOne.population.unemployed - 1,
+        assigned: { ...afterOne.population.assigned, [FORGE]: 2 },
+      },
+    });
+    expect(orderEtas(helped, config).get('o-1')).toBe(1);
+    const done = progress(helped);
+    expect(done.completed?.equipment.map((o) => o.id)).toEqual(['o-1']);
+    expect(done.settlement.equipment['sword']).toBe(2);
+  });
+
+  it('знесення скасовує замовлення будівлі без повернення витрат (I-25)', () => {
+    let s = withBarracks();
+    s = value(queueEquipmentOrder(s, BARRACKS, 'spear', 2, 'o-1', config));
+    s = value(queueRecruitment(s, [], 'militia', 10, 'r-1', config));
+    const outcome = value(demolishBuilding(s, BARRACKS, config));
+    expect(outcome.cancelledOrders.map((o) => o.id)).toEqual(['o-1', 'r-1']);
+    expect(outcome.settlement.orderQueue).toEqual([]);
+    expect(outcome.returnedResidents).toBe(10);
+    expect(outcome.settlement.population.civilians).toBe(s.population.civilians + 10);
+    expect(outcome.settlement.population.unemployed).toBe(s.population.unemployed + 10);
+    expect(outcome.settlement.resources.gold).toBe(s.resources.gold + (outcome.refund.gold ?? 0));
+    expect(checkSettlementInvariants(outcome.settlement, config)).toEqual([]);
+  });
+
+  it('мешканці зі скасованого найму повертаються лише в межах житла', () => {
+    let s = withBarracks();
+    s = value(queueRecruitment(s, [], 'militia', 10, 'r-1', config));
+    const housing = housingCapacity(s, config);
+    const crowded = deepFreeze(morePeople(housing - s.population.civilians - 3)(s));
+    const outcome = value(demolishBuilding(crowded, BARRACKS, config));
+    expect(outcome.returnedResidents).toBe(3);
+    expect(outcome.settlement.population.civilians).toBe(housing);
+    expect(checkSettlementInvariants(outcome.settlement, config)).toEqual([]);
   });
 });
 
@@ -141,7 +206,9 @@ describe('найм (GAME_BALANCE.md §8.1, критерії Етапу 5)', () =
     expect(next.population.civilians).toBe(settlement.population.civilians - 10);
     expect(next.population.unemployed).toBe(settlement.population.unemployed - 10);
     expect(next.resources.gold).toBe(settlement.resources.gold - 80);
-    expect(next.recruitmentQueue).toEqual([{ id: 'r-1', unitTypeId: 'militia', count: 10, turnsRemaining: 1 }]);
+    expect(next.orderQueue).toEqual([
+      { kind: 'recruitment', id: 'r-1', buildingId: BARRACKS, unitTypeId: 'militia', count: 10, turnsWorked: 0 },
+    ]);
     expect(checkSettlementInvariants(next, config)).toEqual([]);
   });
 
@@ -168,33 +235,64 @@ describe('найм (GAME_BALANCE.md §8.1, критерії Етапу 5)', () =
     expect(errorCode(queueRecruitment(swords, [], 'swordsman', 5, 'r', config))).toBe('TIER_TOO_LOW');
   });
 
+  it('юніти рівня II вимагають і кузні (I-25)', () => {
+    const noForge = withBarracks((s) => ({ ...s, tier: 2 as const, equipment: { ...s.equipment, sword: 5 } }));
+    const result = queueRecruitment(noForge, [], 'swordsman', 5, 'r', config);
+    expect(result.ok ? undefined : result.errors).toEqual([
+      { code: 'RECRUITMENT_BUILDING_REQUIRED', details: { unitTypeId: 'swordsman', buildingId: 'forge' } },
+    ]);
+    const forged = deepFreeze({ ...withForge(2), equipment: { sword: 5 } });
+    expect(value(queueRecruitment(forged, [], 'swordsman', 5, 'r', config)).orderQueue).toHaveLength(1);
+  });
+
+  it('найм стає в спільну чергу казарми й чекає попередніх замовлень (I-25)', () => {
+    let s = withBarracks();
+    s = value(queueEquipmentOrder(s, BARRACKS, 'spear', 5, 'o-1', config)); // 3 ходи
+    s = value(queueRecruitment(s, [], 'militia', 5, 'r-1', config));
+    expect(orderEtas(s, config).get('r-1')).toBe(4);
+    s = value(queueRecruitment(s, [], 'militia', 5, 'r-2', config));
+    expect(errorCode(queueRecruitment(s, [], 'militia', 5, 'r-3', config))).toBe('QUEUE_FULL');
+    expect(errorCode(queueEquipmentOrder(s, BARRACKS, 'bow', 1, 'o-4', config))).toBe('QUEUE_FULL');
+
+    let state = gameWith(s);
+    for (let turn = 1; turn <= 3; turn++) state = progressOrders(state, config).state;
+    const settlement = state.settlements[0]!;
+    expect(settlement.equipment['spear']).toBe(5);
+    expect(garrisonOf(state, settlement)).toBeUndefined();
+    const arrived = progressOrders(state, config);
+    expect(arrived.completed[s.id]?.recruitment.map((o) => o.id)).toEqual(['r-1']);
+    expect(garrisonOf(arrived.state, arrived.state.settlements[0]!)?.unitStacks.map((st) => st.count)).toEqual([5]);
+  });
+
   it('розмір замовлення — від 5 до 20', () => {
     expect(errorCode(queueRecruitment(withBarracks(), [], 'militia', 4, 'r', config))).toBe('INVALID_RECRUIT_COUNT');
     expect(errorCode(queueRecruitment(withBarracks(), [], 'militia', 21, 'r', config))).toBe('INVALID_RECRUIT_COUNT');
   });
 
   it('гарнізон не перевищує ліміту загонів, з урахуванням черги', () => {
-    const full: UnitStack[] = Array.from({ length: 8 }, (_, i) => ({ id: `g-${i}`, unitTypeId: 'militia', count: 20, morale: 70 }));
+    const full: UnitStack[] = Array.from({ length: 6 }, (_, i) => ({ id: `g-${i}`, unitTypeId: 'militia', count: 20, morale: 70 }));
     expect(errorCode(queueRecruitment(withBarracks(), full, 'militia', 5, 'r', config))).toBe('ARMY_STACK_LIMIT');
   });
 });
 
 describe('гарнізон і передача загонів (I-25)', () => {
-  function gameWith(settlement: Settlement): GameState {
-    return replaceSettlement(createInitialGameState(config), settlement);
-  }
-
-  it('замовлення завершуються в порядку черги й створюють гарнізон', () => {
-    let s = withBarracks((x) => ({ ...x, equipment: { ...x.equipment, bow: 5 }, population: { ...x.population, civilians: x.population.civilians + 10, unemployed: x.population.unemployed + 10 } }));
+  it('замовлення найму завершуються по черзі й створюють гарнізон', () => {
+    let s = withBarracks((x) => ({ ...morePeople(10)(x), equipment: { ...x.equipment, bow: 5 } }));
     s = value(queueRecruitment(s, [], 'militia', 12, 'r-1', config));
     s = value(queueRecruitment(s, [], 'archer', 5, 'r-2', config));
     s = value(queueRecruitment(s, [], 'militia', 10, 'r-3', config));
-    const progress = progressRecruitment(gameWith(s), config);
+    let state = gameWith(s);
+    const done: string[] = [];
+    for (let turn = 1; turn <= 3; turn++) {
+      const step = progressOrders(state, config);
+      done.push(...(step.completed[s.id]?.recruitment.map((o) => o.id) ?? []));
+      state = step.state;
+    }
 
-    expect(progress.completed[s.id]?.map((o) => o.id)).toEqual(['r-1', 'r-2', 'r-3']);
-    const settlement = progress.state.settlements[0]!;
-    expect(settlement.recruitmentQueue).toEqual([]);
-    const garrison = garrisonOf(progress.state, settlement)!;
+    expect(done).toEqual(['r-1', 'r-2', 'r-3']);
+    const settlement = state.settlements[0]!;
+    expect(settlement.orderQueue).toEqual([]);
+    const garrison = garrisonOf(state, settlement)!;
     expect(garrison).toMatchObject({ heroId: null, stationary: true, position: settlement.position });
     expect(garrison.unitStacks.map((st) => [st.unitTypeId, st.count, st.morale])).toEqual([
       ['militia', 20, 70],
@@ -203,18 +301,31 @@ describe('гарнізон і передача загонів (I-25)', () => {
     ]);
   });
 
-  it('загін переходить від героя в гарнізон і назад; порожній гарнізон зникає', () => {
+  it('загін переходить із гарнізону до героя й назад; порожній гарнізон зникає', () => {
+    // Лучники, а не ополченці: ополченці героя злилися б із новобранцями.
+    const armed = withBarracks((x) => ({ ...x, equipment: { ...x.equipment, bow: 5 } }));
+    const ordered = value(queueRecruitment(armed, [], 'archer', 5, 'r-1', config));
+    const state = progressOrders(gameWith(ordered), config).state;
+    const recruits = garrisonOf(state, state.settlements[0]!)!.unitStacks[0]!;
+    const heroStacks = state.armies.find((a) => a.heroId !== null)!.unitStacks;
+
+    const toHero = value(transferStack(state, 'fort_ashford', recruits.id, config));
+    expect(toHero.settlements[0]?.garrisonArmyId).toBeNull();
+    expect(toHero.armies.find((a) => a.heroId !== null)?.unitStacks.map((st) => st.id)).toEqual([
+      ...heroStacks.map((st) => st.id),
+      recruits.id,
+    ]);
+
+    const back = value(transferStack(toHero, 'fort_ashford', recruits.id, config));
+    expect(garrisonOf(back, back.settlements[0]!)?.unitStacks).toEqual([recruits]);
+    expect(back.armies.find((a) => a.heroId !== null)?.unitStacks).toEqual(heroStacks);
+  });
+
+  it('останній загін героя в гарнізон не передається (I-25)', () => {
     const state = gameWith(withBarracks());
-    const heroStack = state.armies.find((a) => a.heroId !== null)!.unitStacks[0]!;
-
-    const toGarrison = value(transferStack(state, 'fort_ashford', heroStack.id, config));
-    const settlement = toGarrison.settlements[0]!;
-    expect(garrisonOf(toGarrison, settlement)?.unitStacks).toEqual([heroStack]);
-    expect(toGarrison.armies.find((a) => a.heroId !== null)?.unitStacks).toEqual([]);
-
-    const back = value(transferStack(toGarrison, 'fort_ashford', heroStack.id, config));
-    expect(back.settlements[0]?.garrisonArmyId).toBeNull();
-    expect(back.armies.find((a) => a.heroId !== null)?.unitStacks).toEqual([heroStack]);
+    const hero = state.armies.find((a) => a.heroId !== null)!;
+    expect(hero.unitStacks).toHaveLength(1);
+    expect(errorCode(transferStack(state, 'fort_ashford', hero.unitStacks[0]!.id, config))).toBe('HERO_LAST_STACK');
   });
 
   it('передача можлива, лише коли армія героя у фортеці', () => {

@@ -1,7 +1,7 @@
 # TECHNICAL_DESIGN.md
 # ЕЛЬДАРІОН: СПАДОК КОРОЛІВ
 
-**Версія документа:** 1.8
+**Версія документа:** 1.9
 **Призначення:** технічна архітектура, модулі, структура даних і правила взаємодії систем.
 
 Посилання виду `[B-09]` вказують на рішення в `OPEN_QUESTIONS.md`.
@@ -313,20 +313,11 @@ type ConstructionTask =
   | { kind: "unlockSlot"; slotId: Id; turnsRemaining: number }
   | { kind: "upgradeTier"; targetTier: 2 | 3 | 4; turnsRemaining: number };
 
-interface EquipmentOrder {
-  id: Id;
-  buildingId: Id;                  // казарма або кузня
-  equipmentId: Id;                 // EquipmentDefinition.id
-  quantity: number;
-  turnsRemaining: number;
-}
-
-interface RecruitmentOrder {
-  id: Id;
-  unitTypeId: Id;
-  count: number;
-  turnsRemaining: number;
-}
+// Черга казарми спільна для спорядження й найму; будівля працює над першим своїм замовленням.
+// Тривалість не зберігається: щоходу рахується з нинішніх працівників (I-25).
+type WorkshopOrder =
+  | { kind: "equipment"; id: Id; buildingId: Id; equipmentId: Id; quantity: number; turnsWorked: number }
+  | { kind: "recruitment"; id: Id; buildingId: Id; unitTypeId: Id; count: number; turnsWorked: number };
 
 interface Settlement {
   id: Id;
@@ -341,8 +332,7 @@ interface Settlement {
   buildings: BuildingInstance[];
   slotUnlocksThisTier: number;
   constructionQueue: ConstructionTask[];   // максимум 3
-  equipmentQueue: EquipmentOrder[];
-  recruitmentQueue: RecruitmentOrder[];
+  orderQueue: WorkshopOrder[];      // до 3 на будівлю
   marketTradedThisTurn: ResourceBundle;
   garrisonArmyId: Id | null;
 }
@@ -488,13 +478,12 @@ interface GlobalGameState {
 6. Списується їжа населення й армій; визначається дефіцит.
 7. Списується грошове утримання армії.
 8. Оновлюється будівельна черга.
-9. Оновлюються черги спорядження.
-10. Оновлюються черги найму.
-11. Застосовується приріст населення.
-12. Оновлюються тимчасові ефекти (мораль від дефіциту, відновлення героя).
-13. Перевіряються події й сюжетні умови.
-14. Збільшується номер ходу.
-15. Відновлюється запас руху армій гравця, і гравець активується.
+9. Застосовується приріст населення.
+10. Оновлюються тимчасові ефекти (мораль від дефіциту, відновлення героя).
+11. Оновлюються черги казарми й кузні: готове спорядження — на склад, новобранці — у гарнізон. Крок іде після моралі, щоб штраф не зачепив новобранців цього ходу (I-25).
+12. Перевіряються події й сюжетні умови.
+13. Збільшується номер ходу.
+14. Відновлюється запас руху армій гравця, і гравець активується.
 
 Повторний виклик фази не повинен повторно нараховувати ресурси або списувати утримання.
 
@@ -686,6 +675,14 @@ Zod-схеми є джерелом істини для типів конфігу
 
 ## 17. Журнал змін
 
+### 1.9 — 2026-12-02 (I-25)
+
+- Черги `equipmentQueue` і `recruitmentQueue` замінено однією `orderQueue` (`WorkshopOrder`, §6): найм стоїть у спільній черзі казарми. Замість `turnsRemaining` зберігається `turnsWorked`; тривалість щоходу рахується з нинішніх працівників (`orderTotalTurns`, `orderEtas`). Старі збереження з порожніми чергами завантажуються (`orderQueue` за замовчуванням порожня).
+- `progressOrders` (`garrison.ts`) виконує обидві черги; у `endPlayerTurn` він іде після моралі й відновлення руху (§8, крок 11).
+- `UnitDefinition.requiredBuildings` — додаткові будівлі для найму (кузня для рівня II). Ліміт загонів — 6 (`army.maxStacksPerArmy`), ліміт черги — `army.maxOrdersPerBuilding`.
+- Знесення казарми чи кузні скасовує її замовлення (`DemolishOutcome.cancelledOrders`, `returnedResidents`); помилку `BUILDING_HAS_ORDERS` прибрано. Нова помилка `HERO_LAST_STACK`.
+- UI: черга майстерні показує обидва види замовлень і час до готовності (⏸ — черга стоїть); вікно знесення попереджає про замовлення; кнопка «У гарнізон» для останнього загону героя вимкнена.
+
 ### 1.8 — 2026-12-02 (Етап 5)
 
 - Конфігурація доповнена `army` (розмір замовлення найму, розмір загону, час найму, мораль новобранців, ліміт загонів, черги спорядження) з перевіркою сценарію на ці ліміти.
@@ -759,4 +756,4 @@ Zod-схеми є джерелом істини для типів конфігу
 
 Початкова версія.
 
-**Кінець документа TECHNICAL_DESIGN.md, версія 1.8.**
+**Кінець документа TECHNICAL_DESIGN.md, версія 1.9.**

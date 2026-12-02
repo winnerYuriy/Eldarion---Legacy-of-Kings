@@ -6,8 +6,8 @@ export const army = {
   maxStackSize: 20,
   recruitTime: 1,
   recruitMorale: 70,
-  maxStacksPerArmy: 8,
-  maxEquipmentOrdersPerBuilding: 3,
+  maxStacksPerArmy: 6,
+  maxOrdersPerBuilding: 3,
   maxEquipmentOrderQuantity: 20,
 } satisfies GameConfigInput['army'];
 
@@ -22,7 +22,7 @@ export const equipment = [
   { id: 'light_armor', producedAt: 'forge', cost: { iron: 3 }, time: 2 },
 ] satisfies GameConfigInput['equipment'];
 
-/** Військові юніти MVP; характеристики на одного бійця (GAME_BALANCE.md §8). */
+/** Військові юніти MVP; характеристики на одного бійця (GAME_BALANCE.md §8). Рівень II — казарма + кузня (I-25). */
 export const units = [
   {
     id: 'militia',
@@ -75,6 +75,7 @@ export const units = [
     foodPerTurn: 0.5,
     equipmentId: 'sword',
     recruitedAt: 'barracks',
+    requiredBuildings: ['forge'],
   },
   {
     id: 'crossbowman',
@@ -88,6 +89,7 @@ export const units = [
     foodPerTurn: 0.5,
     equipmentId: 'crossbow',
     recruitedAt: 'barracks',
+    requiredBuildings: ['forge'],
   },
   {
     id: 'shieldbearer',
@@ -101,5 +103,6 @@ export const units = [
     foodPerTurn: 0.5,
     equipmentId: 'shield',
     recruitedAt: 'barracks',
+    requiredBuildings: ['forge'],
   },
 ] satisfies GameConfigInput['units'];

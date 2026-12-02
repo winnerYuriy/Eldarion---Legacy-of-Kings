@@ -46,7 +46,7 @@ export type DomainErrorCode =
   | 'ARMY_STACK_LIMIT'
   | 'STACK_NOT_FOUND'
   | 'HERO_NOT_IN_SETTLEMENT'
-  | 'BUILDING_HAS_ORDERS'
+  | 'HERO_LAST_STACK'
   // Глобальна карта
   | 'ARMY_NOT_FOUND'
   | 'ARMY_STATIONARY'

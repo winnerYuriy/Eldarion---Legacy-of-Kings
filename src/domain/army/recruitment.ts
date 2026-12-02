@@ -4,35 +4,44 @@ import { activeBuildings, type RecruitmentOrder, type Settlement } from '../sett
 import { domainError, type DomainError } from '../shared/errors';
 import { fail, ok, type Result } from '../shared/result';
 import type { Id } from '../shared/schema';
-import type { UnitDefinition } from './unitDefinition';
+import { ordersOf } from './equipmentProduction';
 import { stackCountAfterMerge } from './stacks';
+import type { UnitDefinition } from './unitDefinition';
 import type { UnitStack } from './unitStack';
 
 /**
  * Чи може поселення взагалі наймати цей юніт (GAME_BALANCE.md §8; I-25): рівень поселення
- * не нижчий за рівень юніта й є активна будівля найму. Ресурси, мешканці й спорядження
- * перевіряє queueRecruitment.
+ * не нижчий за рівень юніта, є активна будівля найму й усі додаткові будівлі (для рівня II —
+ * кузня). Ресурси, мешканці й спорядження перевіряє queueRecruitment.
  */
 export function recruitmentAccessErrors(settlement: Settlement, unit: UnitDefinition): DomainError[] {
   const errors: DomainError[] = [];
   if (settlement.tier < unit.tier) {
     errors.push(domainError('TIER_TOO_LOW', { unitTypeId: unit.id, required: unit.tier, tier: settlement.tier }));
   }
-  if (!activeBuildings(settlement).some((b) => b.definitionId === unit.recruitedAt)) {
-    errors.push(domainError('RECRUITMENT_BUILDING_REQUIRED', { unitTypeId: unit.id, buildingId: unit.recruitedAt }));
+  const active = new Set(activeBuildings(settlement).map((b) => b.definitionId));
+  for (const buildingId of [unit.recruitedAt, ...unit.requiredBuildings]) {
+    if (!active.has(buildingId)) {
+      errors.push(domainError('RECRUITMENT_BUILDING_REQUIRED', { unitTypeId: unit.id, buildingId }));
+    }
   }
   return errors;
 }
 
-/** Бійці, які вже чекають у черзі найму поселення. */
+/** Замовлення найму в чергах поселення. */
+export function recruitmentOrders(settlement: Settlement): RecruitmentOrder[] {
+  return settlement.orderQueue.filter((order): order is RecruitmentOrder => order.kind === 'recruitment');
+}
+
+/** Бійці, які вже чекають у чергах найму поселення. */
 export function pendingRecruits(settlement: Settlement): { unitTypeId: Id; count: number }[] {
-  return settlement.recruitmentQueue.map((order) => ({ unitTypeId: order.unitTypeId, count: order.count }));
+  return recruitmentOrders(settlement).map((order) => ({ unitTypeId: order.unitTypeId, count: order.count }));
 }
 
 /**
- * Ставить найм у чергу казарми (GAME_BALANCE.md §8.1; I-25). Під час постановки
- * списуються золото, по одиниці спорядження на бійця й вільні мешканці (цивільне
- * населення зменшується). Бійці з'являться в гарнізоні після `recruitTime` ходів.
+ * Ставить найм у спільну чергу казарми (GAME_BALANCE.md §8.1; I-25): замовлення чекає,
+ * доки казарма виконає попередні. Під час постановки списуються золото, по одиниці
+ * спорядження на бійця й вільні мешканці (цивільне населення зменшується).
  *
  * @param garrisonStacks загони гарнізону — щоб перевірити ліміт загонів в армії.
  */
@@ -52,6 +61,11 @@ export function queueRecruitment(
   }
   const [accessError, ...moreAccess] = recruitmentAccessErrors(settlement, unit);
   if (accessError) return fail(accessError, ...moreAccess);
+  const barracks = activeBuildings(settlement).find((b) => b.definitionId === unit.recruitedAt);
+  if (!barracks) return fail(domainError('RECRUITMENT_BUILDING_REQUIRED', { unitTypeId, buildingId: unit.recruitedAt }));
+  if (ordersOf(settlement, barracks.id).length >= rules.maxOrdersPerBuilding) {
+    return fail(domainError('QUEUE_FULL', { buildingId: barracks.id, limit: rules.maxOrdersPerBuilding }));
+  }
 
   if (settlement.population.unemployed < count) {
     return fail(domainError('NOT_ENOUGH_FREE_WORKERS', { requested: count, available: settlement.population.unemployed }));
@@ -74,7 +88,7 @@ export function queueRecruitment(
     return fail(domainError('ARMY_STACK_LIMIT', { limit: rules.maxStacksPerArmy, stacks }));
   }
 
-  const order: RecruitmentOrder = { id: orderId, unitTypeId, count, turnsRemaining: rules.recruitTime };
+  const order: RecruitmentOrder = { kind: 'recruitment', id: orderId, buildingId: barracks.id, unitTypeId, count, turnsWorked: 0 };
   return ok({
     ...settlement,
     resources: resources.value,
@@ -84,6 +98,6 @@ export function queueRecruitment(
       civilians: settlement.population.civilians - count,
       unemployed: settlement.population.unemployed - count,
     },
-    recruitmentQueue: [...settlement.recruitmentQueue, order],
+    orderQueue: [...settlement.orderQueue, order],
   });
 }

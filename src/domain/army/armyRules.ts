@@ -14,8 +14,8 @@ export const armyRulesSchema = z.object({
   recruitMorale: z.int().min(MORALE_MIN).max(MORALE_MAX),
   /** Найбільша кількість загонів в одній армії, зокрема в гарнізоні (I-25). */
   maxStacksPerArmy: positiveIntSchema,
-  /** Найбільша кількість замовлень спорядження в черзі однієї будівлі (I-25). */
-  maxEquipmentOrdersPerBuilding: positiveIntSchema,
+  /** Найбільша кількість замовлень у черзі однієї будівлі; у казармі — разом із наймом (I-25). */
+  maxOrdersPerBuilding: positiveIntSchema,
   /** Найбільша кількість предметів в одному замовленні (I-25). */
   maxEquipmentOrderQuantity: positiveIntSchema,
 });
