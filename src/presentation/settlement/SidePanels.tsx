@@ -176,6 +176,20 @@ function ReportBody({
           ✅ {t.reportCompleted}: {report.completedConstruction.map(describeTask).join(', ')}
         </li>
       )}
+      {report.completedEquipment.length > 0 && (
+        <li>
+          🛠️ {strings.army.reportEquipment}:{' '}
+          {report.completedEquipment
+            .map((order) => `${strings.equipment[order.equipmentId]?.name ?? order.equipmentId} × ${order.quantity}`)
+            .join(', ')}
+        </li>
+      )}
+      {report.completedRecruitment.length > 0 && (
+        <li>
+          🪖 {strings.army.reportRecruits}:{' '}
+          {report.completedRecruitment.map((order) => `${strings.units[order.unitTypeId] ?? order.unitTypeId} ${order.count}`).join(', ')}
+        </li>
+      )}
       {report.economy.populationGrowth > 0 && (
         <li>
           👥 {t.reportGrowth}: +{report.economy.populationGrowth}

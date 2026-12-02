@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { queueEquipmentOrder } from '../../domain/army/equipmentProduction';
+import { garrisonOf, transferStack } from '../../domain/army/garrison';
+import { queueRecruitment } from '../../domain/army/recruitment';
 import type { GameConfig } from '../../domain/config/gameConfig';
 import {
   demolishBuilding,
@@ -39,6 +42,15 @@ const settlementCommandSchema = z.discriminatedUnion('type', [
     direction: z.enum(['buy', 'sell']),
     quantity: positiveIntSchema,
   }),
+  z.object({
+    type: z.literal('QueueEquipment'),
+    ...settlementCommand,
+    buildingId: idSchema,
+    equipmentId: idSchema,
+    quantity: positiveIntSchema,
+  }),
+  z.object({ type: z.literal('QueueRecruitment'), ...settlementCommand, unitTypeId: idSchema, count: positiveIntSchema }),
+  z.object({ type: z.literal('TransferStack'), ...settlementCommand, stackId: idSchema }),
 ]);
 type SettlementCommand = z.infer<typeof settlementCommandSchema>;
 
@@ -56,6 +68,8 @@ export type Command = z.infer<typeof commandSchema>;
 
 /** Префікс ID нових споруд; стартові мають вигляд `building-N`, тож колізій немає. */
 const NEW_BUILDING_ID_PREFIX = 'bld';
+/** Префікс ID замовлень спорядження й найму. */
+const ORDER_ID_PREFIX = 'order';
 
 /** Знаходить поселення активного гравця або повертає помилку. */
 function playerSettlement(state: GameState, settlementId: string): Result<Settlement> {
@@ -100,6 +114,23 @@ function applyToSettlement(
       return withSettlement(upgradeSettlement(settlement, config));
     case 'TradeResource':
       return withSettlement(tradeResource(settlement, command.resource, command.direction, command.quantity, config));
+    case 'QueueEquipment': {
+      const allocated = allocateId(state, ORDER_ID_PREFIX);
+      return withSettlement(
+        queueEquipmentOrder(settlement, command.buildingId, command.equipmentId, command.quantity, allocated.id, config),
+        allocated.state,
+      );
+    }
+    case 'QueueRecruitment': {
+      const allocated = allocateId(state, ORDER_ID_PREFIX);
+      const garrison = garrisonOf(state, settlement)?.unitStacks ?? [];
+      return withSettlement(
+        queueRecruitment(settlement, garrison, command.unitTypeId, command.count, allocated.id, config),
+        allocated.state,
+      );
+    }
+    case 'TransferStack':
+      return transferStack(state, settlement.id, command.stackId, config);
   }
 }
 

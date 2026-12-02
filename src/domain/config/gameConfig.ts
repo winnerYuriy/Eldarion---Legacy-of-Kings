@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { armyRulesSchema } from '../army/armyRules';
 import { equipmentDefinitionSchema, type EquipmentDefinition } from '../army/equipmentDefinition';
 import { unitDefinitionSchema, type UnitDefinition } from '../army/unitDefinition';
 import { buildingDefinitionSchema, type BuildingDefinition } from '../construction/buildingDefinition';
@@ -55,6 +56,7 @@ export const gameConfigSchema = z.object({
   economy: economyRulesSchema,
   construction: constructionRulesSchema,
   market: marketRulesSchema,
+  army: armyRulesSchema,
   resources: z.array(resourceDefinitionSchema),
   buildings: z.array(buildingDefinitionSchema),
   settlementTiers: z.array(settlementTierSchema),
@@ -231,6 +233,21 @@ function checkConstructionAndMarket(config: GameConfig): DomainError[] {
   return errors;
 }
 
+/** Узгодженість правил війська (GAME_BALANCE.md §8.1; I-25). */
+function checkArmy(config: GameConfig): DomainError[] {
+  const errors: DomainError[] = [];
+  const { minRecruitCount, maxStackSize, maxStacksPerArmy } = config.army;
+  if (minRecruitCount > maxStackSize) errors.push(ruleViolation('minRecruitCount <= maxStackSize'));
+  const armies = [config.scenario.playerArmy.stacks, ...config.scenario.objects.flatMap((o) => (o.guard ? [o.guard.stacks] : []))];
+  for (const stacks of armies) {
+    if (stacks.length > maxStacksPerArmy) errors.push(ruleViolation('scenario army stacks <= maxStacksPerArmy', { stacks: stacks.length }));
+    for (const stack of stacks) {
+      if (stack.count > maxStackSize) errors.push(ruleViolation('scenario stack count <= maxStackSize', { count: stack.count }));
+    }
+  }
+  return errors;
+}
+
 function checkScenario(config: GameConfig): DomainError[] {
   const errors: DomainError[] = [];
   const { map } = config.scenario;
@@ -371,6 +388,7 @@ export function validateGameConfig(raw: unknown): Result<GameConfig> {
     ...checkBuildings(config),
     ...checkConstructionAndMarket(config),
     ...checkScenario(config),
+    ...checkArmy(config),
     ...checkStartingSettlement(config),
   ]);
 }

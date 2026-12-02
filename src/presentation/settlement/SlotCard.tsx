@@ -13,9 +13,11 @@ interface SlotCardProps {
   onAssign: (buildingId: string) => void;
   onUnassign: (buildingId: string) => void;
   onDemolish: (slot: SlotView) => void;
+  /** Казарма чи кузня: відкриває вікно найму та замовлень. */
+  onOpen?: (buildingId: string) => void;
 }
 
-export function SlotCard({ slot, unlockCost, canUnlock, onBuild, onUnlock, onAssign, onUnassign, onDemolish }: SlotCardProps) {
+export function SlotCard({ slot, unlockCost, canUnlock, onBuild, onUnlock, onAssign, onUnassign, onDemolish, onOpen }: SlotCardProps) {
   const label = `${t.slot} ${slot.index}`;
 
   if (slot.state === 'locked') {
@@ -91,6 +93,16 @@ export function SlotCard({ slot, unlockCost, canUnlock, onBuild, onUnlock, onAss
                 +
               </button>
             </div>
+          )}
+          {onOpen && (
+            <button
+              type="button"
+              className="button button--small button--primary"
+              aria-label={`${strings.army.open}: ${name}`}
+              onClick={() => onOpen(building.id)}
+            >
+              {strings.army.open}
+            </button>
           )}
           {building.demolishable && (
             <button

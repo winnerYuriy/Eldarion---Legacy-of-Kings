@@ -1,5 +1,16 @@
 import type { GameConfigInput } from '../../domain/config/gameConfig';
 
+/** Найм, загони й черги спорядження (GAME_BALANCE.md §7.1, §8.1, §9.6; I-25). */
+export const army = {
+  minRecruitCount: 5,
+  maxStackSize: 20,
+  recruitTime: 1,
+  recruitMorale: 70,
+  maxStacksPerArmy: 8,
+  maxEquipmentOrdersPerBuilding: 3,
+  maxEquipmentOrderQuantity: 20,
+} satisfies GameConfigInput['army'];
+
 /** Рецепти спорядження (GAME_BALANCE.md §7). */
 export const equipment = [
   { id: 'spear', producedAt: 'barracks', cost: { wood: 2 }, time: 1 },

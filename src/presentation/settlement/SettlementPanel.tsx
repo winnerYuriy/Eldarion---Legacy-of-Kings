@@ -3,7 +3,9 @@ import { strings } from '../../config/content/strings.uk';
 import type { SettlementView, SlotView } from '../../application/queries/settlementView';
 import type { TurnReport } from '../../application/turn/endTurn';
 import type { ResourceType } from '../../domain/economy/resources';
+import { ArmyPanel } from './ArmyPanel';
 import { BuildWindow } from './BuildWindow';
+import { WorkshopWindow } from './WorkshopWindow';
 import { DemolishWindow } from './DemolishWindow';
 import { costText } from './format';
 import { MarketPanel, QueuePanel, TurnReportPanel, UpgradePanel, type CompletedTask } from './SidePanels';
@@ -18,10 +20,13 @@ interface SettlementPanelProps {
   run: (command: Record<string, unknown>) => boolean;
 }
 
-/** Вкладка «Поселення» (Етап 3): слоти, будівництво, працівники, рівень, ринок. */
+/** Вкладка «Поселення» (Етапи 3, 5): слоти, будівництво, працівники, військо, рівень, ринок. */
 export function SettlementPanel({ view, lastReport, describeTask, run }: SettlementPanelProps) {
   const [buildSlot, setBuildSlot] = useState<SlotView | null>(null);
   const [demolishSlot, setDemolishSlot] = useState<SlotView | null>(null);
+  const [workshopId, setWorkshopId] = useState<string | null>(null);
+  const workshop = view.army.workshops.find((w) => w.buildingId === workshopId);
+  const workshopIds = new Set(view.army.workshops.map((w) => w.buildingId));
 
   return (
     <div className="settlement-layout">
@@ -39,6 +44,7 @@ export function SettlementPanel({ view, lastReport, describeTask, run }: Settlem
               onAssign={(buildingId) => run({ type: 'AssignWorker', buildingId, count: 1 })}
               onUnassign={(buildingId) => run({ type: 'UnassignWorker', buildingId, count: 1 })}
               onDemolish={setDemolishSlot}
+              onOpen={slot.building && workshopIds.has(slot.building.id) ? setWorkshopId : undefined}
             />
           ))}
         </div>
@@ -47,6 +53,7 @@ export function SettlementPanel({ view, lastReport, describeTask, run }: Settlem
       <aside className="side-panels">
         <TurnReportPanel report={lastReport} settlementId={view.id} describeTask={describeTask} />
         <QueuePanel view={view} />
+        <ArmyPanel army={view.army} onTransfer={(stackId) => run({ type: 'TransferStack', stackId })} />
         <UpgradePanel view={view} onUpgrade={() => run({ type: 'UpgradeSettlement' })} />
         <MarketPanel
           view={view}
@@ -64,6 +71,8 @@ export function SettlementPanel({ view, lastReport, describeTask, run }: Settlem
           }}
         />
       )}
+
+      {workshop && <WorkshopWindow workshop={workshop} army={view.army} run={run} onClose={() => setWorkshopId(null)} />}
 
       {demolishSlot?.building && (
         <DemolishWindow

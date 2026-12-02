@@ -1,0 +1,78 @@
+import { expect, test, type Page } from '@playwright/test';
+import { menuItem, openMainMenu, trackErrors } from './helpers';
+
+const slot = (page: Page, id: string) => page.locator(`[data-slot=${id}]`);
+const resource = (page: Page, type: string) => page.locator(`[data-resource=${type}] .resource__amount`);
+const endTurn = (page: Page) => page.getByRole('button', { name: 'Завершити хід' }).click();
+const armyPanel = (page: Page) => page.locator('[data-panel=army]');
+const barracksWindow = (page: Page) => page.getByRole('dialog', { name: /Казарма/ });
+
+/** Нова кампанія → поселення → казарма збудована (3 ходи). */
+async function campaignWithBarracks(page: Page) {
+  await openMainMenu(page);
+  await menuItem(page, 'Нова гра').click();
+  await page.getByRole('button', { name: 'Почати кампанію' }).click();
+  await expect(page.getByRole('heading', { name: 'Кампанія «Вигнанець»' })).toBeVisible();
+  await page.getByRole('tab', { name: /Поселення/ }).click();
+  await slot(page, 'slot-5').getByRole('button', { name: 'Будувати' }).click();
+  await page.getByRole('dialog', { name: /Будівництво/ }).getByRole('button', { name: 'Будувати: Казарма' }).click();
+  for (let i = 0; i < 3; i++) await endTurn(page);
+  await expect(slot(page, 'slot-5')).toHaveAccessibleName('Слот 5: Казарма');
+}
+
+test.describe('військо й найм (Етап 5)', () => {
+  let errors: string[];
+
+  test.beforeEach(({ page }) => {
+    errors = trackErrors(page);
+  });
+
+  test.afterEach(() => {
+    expect(errors).toEqual([]);
+  });
+
+  test('найм ополченців: мешканці й золото списуються, наступного ходу — гарнізон, далі герою', async ({ page }) => {
+    await campaignWithBarracks(page);
+    await expect(armyPanel(page)).toContainText('Гарнізон порожній');
+    const gold = Number(await resource(page, 'gold').textContent());
+    const population = Number(await resource(page, 'population').textContent());
+
+    await slot(page, 'slot-5').getByRole('button', { name: 'Відкрити: Казарма' }).click();
+    const militia = barracksWindow(page).locator('[data-unit=militia]');
+    await militia.getByRole('button', { name: 'Більше: Ополченці' }).click();
+    await militia.getByRole('button', { name: 'Найняти: Ополченці' }).click();
+    // Списоносцям потрібні списи — без них найм недоступний.
+    await expect(barracksWindow(page).getByRole('button', { name: 'Найняти: Списоносці' })).toBeDisabled();
+    await expect(barracksWindow(page).locator('[data-unit=spearman]')).toContainText('Не вистачає спорядження');
+    await barracksWindow(page).getByRole('button', { name: 'Закрити' }).click();
+
+    await expect(resource(page, 'gold')).toHaveText(String(gold - 6 * 8));
+    await expect(resource(page, 'population')).toHaveText(String(population - 6));
+    await expect(armyPanel(page)).toContainText('Прибудуть наступного ходу: Ополченці 6');
+
+    await endTurn(page);
+    await expect(page.locator('[data-panel=turn-report]')).toContainText('Прибули в гарнізон: Ополченці 6');
+    const garrison = armyPanel(page).locator('[data-army=garrison]');
+    await expect(garrison).toContainText('Ополченці: 6');
+
+    await garrison.getByRole('button', { name: 'До героя: Ополченці 6' }).click();
+    await expect(armyPanel(page)).toContainText('Гарнізон порожній');
+    await expect(armyPanel(page).locator('[data-army=hero]')).toContainText('Ополченці: 14');
+  });
+
+  test('списи в казармі: замовлення, черга й готові предмети на складі', async ({ page }) => {
+    await campaignWithBarracks(page);
+    await slot(page, 'slot-5').getByRole('button', { name: 'Відкрити: Казарма' }).click();
+    const spear = barracksWindow(page).locator('[data-recipe=spear]');
+    await spear.getByRole('spinbutton').fill('4');
+    await expect(spear.getByRole('button', { name: "Замовити: Дерев'яний спис" })).toContainText('⏳ 2');
+    await spear.getByRole('button', { name: "Замовити: Дерев'яний спис" }).click();
+    await expect(barracksWindow(page).locator('[data-panel=orders]')).toContainText("Дерев'яний спис × 4");
+    await barracksWindow(page).getByRole('button', { name: 'Закрити' }).click();
+
+    await endTurn(page);
+    await endTurn(page);
+    await expect(page.locator('[data-panel=turn-report]')).toContainText("Готове спорядження: Дерев'яний спис × 4");
+    await expect(armyPanel(page).locator('[data-army=equipment]')).toContainText('4');
+  });
+});

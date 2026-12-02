@@ -359,6 +359,11 @@ export function demolishBuilding(settlement: Settlement, buildingId: Id, config:
   const definition = findBuildingDefinition(config, building.definitionId);
   if (!definition) return fail(domainError('BUILDING_DEFINITION_NOT_FOUND', { definitionId: building.definitionId }));
   if (!definition.demolishable) return fail(domainError('BUILDING_NOT_DEMOLISHABLE', { buildingId }));
+  // Будівлю з незавершеними замовленнями знести не можна: замовлення вже оплачені (I-25).
+  const hasOrders =
+    settlement.equipmentQueue.some((order) => order.buildingId === buildingId) ||
+    (definition.recruitment === true && settlement.recruitmentQueue.length > 0);
+  if (hasOrders) return fail(domainError('BUILDING_HAS_ORDERS', { buildingId }));
 
   let population = settlement.population;
   const workers = assignedTo(population, buildingId);

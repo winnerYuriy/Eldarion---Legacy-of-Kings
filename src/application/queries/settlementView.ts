@@ -1,3 +1,9 @@
+import { craftingWorkers, equipmentOrderTurns, ordersOf } from '../../domain/army/equipmentProduction';
+import { garrisonOf, heroArmyIn } from '../../domain/army/garrison';
+import { pendingRecruits, recruitmentAccessErrors } from '../../domain/army/recruitment';
+import { stackCountAfterMerge } from '../../domain/army/stacks';
+import type { UnitStack } from '../../domain/army/unitStack';
+import { armyFoodDemand, armyGoldUpkeep } from '../../domain/army/upkeep';
 import { findBuildingDefinition, type GameConfig } from '../../domain/config/gameConfig';
 import {
   buildingAvailabilityErrors,
@@ -13,12 +19,13 @@ import {
   type ResourceBundle,
   type ResourceType,
 } from '../../domain/economy/resources';
-import { findSettlement, type GameState } from '../../domain/game/gameState';
+import { findHero, findSettlement, type GameState } from '../../domain/game/gameState';
 import { assignedTo } from '../../domain/population/population';
 import { housingCapacity, storageCapacity } from '../../domain/settlement/capacity';
 import type { Settlement } from '../../domain/settlement/settlement';
 import type { DomainErrorCode } from '../../domain/shared/errors';
 import type { Id, Tier } from '../../domain/shared/schema';
+import { economyContextFor } from '../turn/economyPhase';
 
 /*
  * Запит GetSettlementQuery (TECHNICAL_DESIGN.md §7): готова до показу модель поселення.
@@ -94,6 +101,84 @@ export interface MarketOfferView {
   readonly remaining: number;
 }
 
+export interface StackView {
+  readonly id: Id;
+  readonly unitTypeId: Id;
+  readonly count: number;
+  readonly morale: number;
+}
+
+export interface RecruitOptionView {
+  readonly unitTypeId: Id;
+  readonly tier: Tier;
+  readonly hp: number;
+  readonly attack: number;
+  readonly armor: number;
+  readonly movement: number;
+  readonly range: number;
+  /** Вартість одного бійця. */
+  readonly recruitCost: ResourceBundle;
+  readonly equipmentId: Id | null;
+  /** Скільки потрібного спорядження на складі. */
+  readonly equipmentStock: number;
+  /** Найбільше замовлення, яке можна поставити просто зараз (0 — жодного). */
+  readonly maxCount: number;
+  readonly available: boolean;
+  readonly blockedBy: readonly DomainErrorCode[];
+}
+
+export interface RecipeView {
+  readonly equipmentId: Id;
+  /** Витрати на один предмет. */
+  readonly cost: ResourceBundle;
+  readonly time: number;
+  readonly stock: number;
+  /** Найбільше замовлення за наявних ресурсів (0 — жодного). */
+  readonly maxQuantity: number;
+}
+
+export interface EquipmentOrderView {
+  readonly id: Id;
+  readonly equipmentId: Id;
+  readonly quantity: number;
+  readonly turnsRemaining: number;
+  readonly inProgress: boolean;
+}
+
+/** Казарма чи кузня: чим займається будівля (GAME_BALANCE.md §7.1, §8.1). */
+export interface WorkshopView {
+  readonly buildingId: Id;
+  readonly definitionId: Id;
+  readonly recruits: boolean;
+  /** Працівники, що виготовляють спорядження (казарма — завжди 2). */
+  readonly workers: number;
+  readonly recipes: readonly RecipeView[];
+  readonly queue: readonly EquipmentOrderView[];
+  readonly queueLimit: number;
+  readonly queueFull: boolean;
+}
+
+export interface ArmyView {
+  readonly garrison: readonly StackView[];
+  /** Армія героя: present — чи стоїть у фортеці (лише тоді можна передавати загони). */
+  readonly hero: { readonly name: string; readonly present: boolean; readonly stacks: readonly StackView[] } | null;
+  readonly stackLimit: number;
+  readonly minRecruitCount: number;
+  readonly maxStackSize: number;
+  readonly maxOrderQuantity: number;
+  readonly equipment: readonly { readonly equipmentId: Id; readonly count: number }[];
+  readonly recruitmentQueue: readonly {
+    readonly id: Id;
+    readonly unitTypeId: Id;
+    readonly count: number;
+    readonly turnsRemaining: number;
+  }[];
+  /** Утримання всіх армій гравця за хід. */
+  readonly upkeep: { readonly food: number; readonly gold: number };
+  readonly recruitOptions: readonly RecruitOptionView[];
+  readonly workshops: readonly WorkshopView[];
+}
+
 export interface SettlementView {
   readonly id: Id;
   readonly name: string;
@@ -109,6 +194,7 @@ export interface SettlementView {
   readonly queueFull: boolean;
   readonly upgrade: UpgradeView;
   readonly market: { readonly active: boolean; readonly limit: number; readonly offers: readonly MarketOfferView[] };
+  readonly army: ArmyView;
 }
 
 function slotViews(settlement: Settlement, config: GameConfig): SlotView[] {
@@ -207,6 +293,127 @@ function upgradeView(settlement: Settlement, config: GameConfig, queueFull: bool
   };
 }
 
+/** Тривалість замовлення спорядження для показу в інтерфейсі (GAME_BALANCE.md §7.1). */
+export function orderTurns(recipeTime: number, quantity: number, workers: number): number {
+  return workers > 0 ? equipmentOrderTurns(recipeTime, quantity, workers) : 0;
+}
+
+/** Скільки разів вистачить запасу на вартість (Infinity — вартість порожня). */
+function affordableTimes(stock: Settlement['resources'], cost: ResourceBundle): number {
+  let times = Infinity;
+  for (const type of RESOURCE_TYPES) {
+    const amount = cost[type];
+    if (amount) times = Math.min(times, Math.floor(stock[type] / amount));
+  }
+  return times;
+}
+
+const stackView = ({ id, unitTypeId, count, morale }: UnitStack): StackView => ({ id, unitTypeId, count, morale });
+
+function recruitOptions(settlement: Settlement, garrison: readonly UnitStack[], config: GameConfig): RecruitOptionView[] {
+  const rules = config.army;
+  const pending = pendingRecruits(settlement);
+  const fits = (unitTypeId: Id, count: number) =>
+    stackCountAfterMerge(garrison, [...pending, { unitTypeId, count }], rules.maxStackSize) <= rules.maxStacksPerArmy;
+
+  return config.units.map((unit) => {
+    const blockedBy: DomainErrorCode[] = recruitmentAccessErrors(settlement, unit).map((e) => e.code);
+    const equipmentStock = unit.equipmentId === null ? Infinity : (settlement.equipment[unit.equipmentId] ?? 0);
+    const affordable = affordableTimes(settlement.resources, unit.recruitCost);
+    if (settlement.population.unemployed < rules.minRecruitCount) blockedBy.push('NOT_ENOUGH_FREE_WORKERS');
+    if (equipmentStock < rules.minRecruitCount) blockedBy.push('NOT_ENOUGH_EQUIPMENT');
+    if (affordable < rules.minRecruitCount) blockedBy.push('INSUFFICIENT_RESOURCES');
+    if (!fits(unit.id, rules.minRecruitCount)) blockedBy.push('ARMY_STACK_LIMIT');
+
+    let maxCount = Math.min(rules.maxStackSize, settlement.population.unemployed, equipmentStock, affordable);
+    // Ліміт загонів: найбільше замовлення, що ще вміщується в гарнізон.
+    while (maxCount >= rules.minRecruitCount && !fits(unit.id, maxCount)) maxCount -= 1;
+    const available = blockedBy.length === 0 && maxCount >= rules.minRecruitCount;
+    return {
+      unitTypeId: unit.id,
+      tier: unit.tier,
+      hp: unit.hp,
+      attack: unit.attack,
+      armor: unit.armor,
+      movement: unit.movement,
+      range: unit.range,
+      recruitCost: unit.recruitCost,
+      equipmentId: unit.equipmentId,
+      equipmentStock: Number.isFinite(equipmentStock) ? equipmentStock : 0,
+      maxCount: available ? maxCount : 0,
+      available,
+      blockedBy,
+    };
+  });
+}
+
+function workshopViews(settlement: Settlement, config: GameConfig): WorkshopView[] {
+  const rules = config.army;
+  return settlement.buildings.flatMap((building) => {
+    const definition = findBuildingDefinition(config, building.definitionId);
+    if (building.status !== 'active' || !definition || (!definition.crafting && !definition.recruitment)) return [];
+    const queue = ordersOf(settlement, building.id);
+    return [
+      {
+        buildingId: building.id,
+        definitionId: building.definitionId,
+        recruits: definition.recruitment === true,
+        workers: craftingWorkers(settlement, building, config),
+        recipes: config.equipment
+          .filter((recipe) => recipe.producedAt === building.definitionId)
+          .map((recipe) => ({
+            equipmentId: recipe.id,
+            cost: recipe.cost,
+            time: recipe.time,
+            stock: settlement.equipment[recipe.id] ?? 0,
+            maxQuantity: Math.min(rules.maxEquipmentOrderQuantity, affordableTimes(settlement.resources, recipe.cost)),
+          })),
+        queue: queue.map((order, index) => ({
+          id: order.id,
+          equipmentId: order.equipmentId,
+          quantity: order.quantity,
+          turnsRemaining: order.turnsRemaining,
+          inProgress: index === 0,
+        })),
+        queueLimit: rules.maxEquipmentOrdersPerBuilding,
+        queueFull: queue.length >= rules.maxEquipmentOrdersPerBuilding,
+      },
+    ];
+  });
+}
+
+function armyView(state: GameState, settlement: Settlement, config: GameConfig): ArmyView {
+  const rules = config.army;
+  const garrison = garrisonOf(state, settlement)?.unitStacks ?? [];
+  const heroInFort = heroArmyIn(state, settlement);
+  const hero = state.heroes.find((h) => h.ownerId === settlement.ownerId);
+  const heroArmy = heroInFort ?? (hero?.armyId ? state.armies.find((a) => a.id === hero.armyId) : undefined);
+  const heroName = (heroInFort?.heroId ? findHero(state, heroInFort.heroId)?.name : undefined) ?? hero?.name;
+  const armyStacks = economyContextFor(state, settlement, config).armyStacks;
+  const food = armyFoodDemand(armyStacks, config);
+
+  return {
+    garrison: garrison.map(stackView),
+    hero: heroName
+      ? { name: heroName, present: heroInFort !== undefined, stacks: heroArmy?.unitStacks.map(stackView) ?? [] }
+      : null,
+    stackLimit: rules.maxStacksPerArmy,
+    minRecruitCount: rules.minRecruitCount,
+    maxStackSize: rules.maxStackSize,
+    maxOrderQuantity: rules.maxEquipmentOrderQuantity,
+    equipment: config.equipment.map((e) => ({ equipmentId: e.id, count: settlement.equipment[e.id] ?? 0 })),
+    recruitmentQueue: settlement.recruitmentQueue.map(({ id, unitTypeId, count, turnsRemaining }) => ({
+      id,
+      unitTypeId,
+      count,
+      turnsRemaining,
+    })),
+    upkeep: { food: food.ok ? food.value : 0, gold: armyGoldUpkeep(armyStacks, config) },
+    recruitOptions: recruitOptions(settlement, garrison, config),
+    workshops: workshopViews(settlement, config),
+  };
+}
+
 export function getSettlementView(state: GameState, settlementId: Id, config: GameConfig): SettlementView | null {
   const settlement = findSettlement(state, settlementId);
   if (!settlement) return null;
@@ -242,5 +449,6 @@ export function getSettlementView(state: GameState, settlementId: Id, config: Ga
         return price ? [{ resource, ...price, remaining: remainingTradeLimit(settlement, resource, config) }] : [];
       }),
     },
+    army: armyView(state, settlement, config),
   };
 }

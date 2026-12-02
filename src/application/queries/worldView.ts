@@ -7,6 +7,7 @@ import { isExplored } from '../../domain/world/fog';
 import { createRoutePlanner, reachableForArmy } from '../../domain/world/movement';
 import { estimateArmySize, type ArmySizeEstimate, type TerrainType } from '../../domain/world/world';
 import { armySize } from '../../domain/army/army';
+import { isGarrison } from '../../domain/army/garrison';
 
 /*
  * Запит карти для Presentation (TECHNICAL_DESIGN.md §11): read-only знімок,
@@ -115,7 +116,8 @@ export function getWorldView(state: GameState, config: GameConfig): WorldView {
         income: definition?.income ?? null,
       };
     }),
-    armies: state.armies.filter((army) => army.ownerId === player || seen(army.position)).map((army) => {
+    // Гарнізон стоїть у поселенні й на карті окремо не показується (I-25).
+    armies: state.armies.filter((army) => !isGarrison(state, army.id) && (army.ownerId === player || seen(army.position))).map((army) => {
       const owner = allegiance(army.ownerId);
       const armyHero = army.heroId === null ? undefined : state.heroes.find((h) => h.id === army.heroId);
       return {
