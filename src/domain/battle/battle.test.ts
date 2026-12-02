@@ -50,6 +50,7 @@ function stack(id: string, side: BattleSide, unitTypeId: string, count: number, 
     initialCount: count,
     countAtRoundStart: count,
     morale: 70,
+    initialMorale: patch.morale ?? 70,
     position,
     activated: false,
     actionPoints: 0,
@@ -68,6 +69,7 @@ function battleOf(stacks: BattleStack[], patch: Partial<BattleState> = {}): Batt
     activeStackId: null,
     status: 'inProgress',
     winner: null,
+    endReason: null,
     position: { x: 0, y: 0 },
     objectId: null,
     sides: { attacker: { ownerId: 'player', armyIds: ['attacker-army'] }, defender: { ownerId: 'bandits', armyIds: ['defender-army'] } },
@@ -120,6 +122,13 @@ describe('шкода (GAME_BALANCE.md §9.3)', () => {
     expect(computeDamage(base({ attacker: { ...base().attacker, tactics: true } }), rules)).toBe(26); // 26.4
     expect(computeDamage(base({ attacker: { ...base().attacker, morale: 20 } }), rules)).toBe(18); // 24 × 0.75
     expect(computeDamage(base({ retaliation: true, flank: true }), rules)).toBe(12); // відповідь без флангу
+  });
+
+  it('стрілець у ближньому бою б\'є вполовину — і в атаці, і у відповіді (I-26)', () => {
+    const archers = stack('a', 'attacker', 'archer', 5, { x: 0, y: 0 });
+    expect(computeDamage(base({ attacker: archers, attackerUnit: unit('archer') }), rules)).toBe(10); // 4 × 5 × 0.5
+    expect(computeDamage(base({ attacker: archers, attackerUnit: unit('archer'), retaliation: true }), rules)).toBe(5); // × 0.5 × 0.5
+    expect(computeDamage(base({ attacker: archers, attackerUnit: unit('archer'), ranged: true }), rules)).toBe(20);
   });
 
   it('порядок кроків і одне округлення наприкінці; мінімум 1', () => {
@@ -199,6 +208,19 @@ describe('черговість і дії (§9.1, §9.2)', () => {
     expect(b.stacks.every((s) => !s.activated)).toBe(true);
   });
 
+  it('у стороні першим діє загін з більшим «Рухом»; за рівного — у порядку армії (I-26)', () => {
+    const b0 = battleOf([
+      stack('shield', 'attacker', 'shieldbearer', 8, { x: 0, y: 0 }),
+      stack('mil', 'attacker', 'militia', 8, { x: 0, y: 1 }),
+      stack('d', 'defender', 'militia', 6, { x: 11, y: 0 }),
+    ]);
+    expect(errorCode(waitBattleStack(b0, 'shield', config))).toBe('NOT_STACK_TURN');
+    let b = value(waitBattleStack(b0, 'mil', config));
+    b = value(waitBattleStack(b, 'd', config));
+    b = value(waitBattleStack(b, 'shield', config));
+    expect(b.round).toBe(2);
+  });
+
   it('«Захист» тримається до наступної активації загону', () => {
     let b = value(defendBattleStack(duel(), 'a1', config));
     b = value(waitBattleStack(b, 'a1', config));
@@ -253,8 +275,7 @@ describe('черговість і дії (§9.1, §9.2)', () => {
 
     const last = battleOf([stack('a', 'attacker', 'spearman', 20, { x: 5, y: 3 }), stack('d', 'defender', 'militia', 3, { x: 6, y: 3 })]);
     const won = value(attackBattleStack(last, 'a', 'd', config));
-    expect(won).toMatchObject({ status: 'finished', winner: 'attacker' });
-    expect(at(won, 'a').morale).toBe(75); // +5 за перемогу
+    expect(won).toMatchObject({ status: 'finished', winner: 'attacker', endReason: 'destroyed' });
     expect(errorCode(waitBattleStack(won, 'a', config))).toBe('BATTLE_FINISHED');
   });
 
@@ -286,11 +307,14 @@ describe('мораль (§9.6)', () => {
     const b0 = battleOf([
       stack('a', 'attacker', 'militia', 8, { x: 5, y: 3 }),
       stack('d', 'defender', 'militia', 8, { x: 6, y: 3 }, { morale: 0 }),
+      stack('d2', 'defender', 'militia', 8, { x: 11, y: 7 }),
     ]);
     const b = value(attackBattleStack(b0, 'a', 'd', config));
     expect(b.log.filter((e) => e.kind === 'attack')).toHaveLength(1);
-    const afterRound = value(waitBattleStack(b, 'a', config));
-    // Захисник не може діяти — одразу новий раунд, його активацію пропущено.
+    let afterRound = value(waitBattleStack(b, 'a', config));
+    // Загін з моралью 0 не діє — за захисника ходить лише d2.
+    expect(errorCode(waitBattleStack(afterRound, 'd', config))).toBe('STACK_CANNOT_ACT');
+    afterRound = value(waitBattleStack(afterRound, 'd2', config));
     expect(afterRound.round).toBe(2);
     expect(afterRound.log).toContainEqual({ kind: 'skip', stackId: 'd' });
     expect(errorCode(waitBattleStack({ ...afterRound, activeSide: 'defender' }, 'd', config))).toBe('STACK_ALREADY_ACTIVATED');
@@ -309,14 +333,34 @@ describe('мораль (§9.6)', () => {
     expect(at(b, 'a').morale).toBe(70); // відповідь забрала 12 HP — 1 боєць з 8, менше 25%
   });
 
-  it('нічия після 30 раундів без переможця', () => {
-    let b = battleOf([stack('a', 'attacker', 'militia', 8, { x: 0, y: 0 }), stack('d', 'defender', 'militia', 8, { x: 11, y: 7 })]);
-    for (let i = 0; i < 30; i++) {
-      b = value(waitBattleStack(b, 'a', config));
-      if (b.status === 'finished') break;
-      b = value(waitBattleStack(b, 'd', config));
-    }
-    expect(b).toMatchObject({ status: 'finished', winner: null, round: 30 });
+  it('нічиїх немає: після 30 раундів відступає слабша сторона, за рівної сили — нападник (I-26)', () => {
+    const waitOut = (battle: BattleState) => {
+      let b = battle;
+      for (let i = 0; i < 70 && b.status === 'inProgress'; i++) {
+        const next = b.stacks.find((s) => s.side === b.activeSide && s.currentHp > 0 && !s.activated);
+        if (!next) break;
+        b = value(waitBattleStack(b, next.id, config));
+      }
+      return b;
+    };
+    const even = waitOut(battleOf([stack('a', 'attacker', 'militia', 8, { x: 0, y: 0 }), stack('d', 'defender', 'militia', 8, { x: 11, y: 7 })]));
+    expect(even).toMatchObject({ status: 'finished', winner: 'defender', endReason: 'roundLimit', round: 30 });
+    expect(even.log).toContainEqual({ kind: 'retreat', side: 'attacker' });
+    const hurt = waitOut(
+      battleOf([stack('a', 'attacker', 'militia', 8, { x: 0, y: 0 }), stack('d', 'defender', 'militia', 8, { x: 11, y: 7 }, { currentHp: 50 })]),
+    );
+    expect(hurt).toMatchObject({ winner: 'attacker', endReason: 'roundLimit' });
+  });
+
+  it('сторона, у якої всі загони Shaken, наприкінці раунду відступає (I-26)', () => {
+    let b = battleOf([
+      stack('a', 'attacker', 'militia', 8, { x: 0, y: 0 }, { morale: 20 }),
+      stack('d', 'defender', 'militia', 8, { x: 11, y: 7 }),
+    ]);
+    b = value(waitBattleStack(b, 'a', config));
+    expect(b.status).toBe('inProgress');
+    b = value(waitBattleStack(b, 'd', config));
+    expect(b).toMatchObject({ status: 'finished', winner: 'defender', endReason: 'broken', round: 1 });
   });
 });
 
@@ -381,8 +425,10 @@ describe('початок битви й результат для кампані�
     const hero = findArmy(after, 'army-player');
     const survivor = b.stacks.find((s) => s.id === 'p-0');
     expect(hero?.position).toEqual({ x: 22, y: 6 });
-    expect(hero?.movementRemaining).toBe(0);
-    expect(hero?.unitStacks).toEqual([{ id: 'p-0', unitTypeId: 'spearman', count: stackCount(survivor ?? { currentHp: 0 }, unit('spearman')), morale: survivor?.morale }]);
+    // Рух лишається; крок на лісову клітину табору коштує 2 (I-26).
+    expect(hero?.movementRemaining).toBe(12 - 2);
+    // Мораль — довоєнна +5 за перемогу.
+    expect(hero?.unitStacks).toEqual([{ id: 'p-0', unitTypeId: 'spearman', count: stackCount(survivor ?? { currentHp: 0 }, unit('spearman')), morale: 75 }]);
     expect(findArmy(after, 'guard-lumber_camp')).toBeUndefined();
     expect(after.world.objects.find((o) => o.id === 'lumber_camp')).toMatchObject({ ownerId: 'player', guardArmyId: null });
   });
@@ -396,5 +442,56 @@ describe('початок битви й результат для кампані�
     expect(after.heroes[0]?.recoveryTurnsRemaining).toBe(2);
     expect(findArmy(after, 'guard-lumber_camp')?.unitStacks.length).toBe(1);
     expect(after.world.objects.find((o) => o.id === 'lumber_camp')?.ownerId).toBe('bandits');
+  });
+
+  /** Битва, у якій загони однієї сторони похитнулися (мораль 15; до битви була 70). */
+  function shakenBattle(state: GameState, target: GridPosition, side: BattleSide): BattleState {
+    const b = value(startBattle(state, 'army-player', target, 'battle-1', config));
+    return { ...b, stacks: b.stacks.map((s) => (s.side === side ? { ...s, morale: 15 } : s)) };
+  }
+
+  it('нападник відступає: лишається на своїй клітині без руху, уцілілі з ним, герой не йде додому', () => {
+    const state = nextToCamp([{ unitTypeId: 'spearman', count: 20 }]);
+    const b = playOut(shakenBattle(state, { x: 22, y: 6 }, 'attacker'));
+    expect(b).toMatchObject({ winner: 'defender', endReason: 'broken' });
+    const after = applyBattleResult({ ...state, activeBattle: b }, b, config);
+    expect(findArmy(after, 'army-player')).toMatchObject({ position: { x: 21, y: 6 }, movementRemaining: 0 });
+    expect(findArmy(after, 'army-player')?.unitStacks[0]?.morale).toBe(70);
+    expect(after.heroes[0]?.recoveryTurnsRemaining).toBe(0);
+    expect(after.world.objects.find((o) => o.id === 'lumber_camp')?.ownerId).toBe('bandits');
+  });
+
+  it('стаціонарна охорона, що відступила, розбігається — об\'єкт дістається переможцю', () => {
+    const state = nextToCamp();
+    const b = playOut(shakenBattle(state, { x: 22, y: 6 }, 'defender'));
+    expect(b).toMatchObject({ winner: 'attacker', endReason: 'broken' });
+    const after = applyBattleResult({ ...state, activeBattle: b }, b, config);
+    expect(findArmy(after, 'guard-lumber_camp')).toBeUndefined();
+    expect(after.world.objects.find((o) => o.id === 'lumber_camp')).toMatchObject({ ownerId: 'player', guardArmyId: null });
+    expect(findArmy(after, 'army-player')?.position).toEqual({ x: 22, y: 6 });
+  });
+
+  it('рухома армія, що відступила, відходить на вільну клітину подалі від нападника', () => {
+    const base = nextToCamp();
+    const raiders = { id: 'raid', ownerId: 'bandits', position: { x: 22, y: 8 }, heroId: null, stationary: false, movementRemaining: 0, unitStacks: [{ id: 'raid-1', unitTypeId: 'militia', count: 6, morale: 70 }] };
+    const state: GameState = {
+      ...base,
+      armies: [...base.armies.map((a) => (a.id === 'army-player' ? { ...a, position: { x: 21, y: 8 } } : a)), raiders],
+    };
+    const b = playOut(shakenBattle(state, { x: 22, y: 8 }, 'defender'));
+    expect(b).toMatchObject({ winner: 'attacker', endReason: 'broken' });
+    const after = applyBattleResult({ ...state, activeBattle: b }, b, config);
+    const fled = findArmy(after, 'raid');
+    expect(fled?.unitStacks.length).toBe(1);
+    expect(fled && Math.max(Math.abs(fled.position.x - 21), Math.abs(fled.position.y - 8))).toBe(2);
+    expect(findArmy(after, 'army-player')?.position).toEqual({ x: 22, y: 8 });
+  });
+
+  it('захищається одна армія — та, яку атакують (I-26)', () => {
+    const base = nextToCamp();
+    const extra = { id: 'extra', ownerId: 'bandits', position: { x: 22, y: 6 }, heroId: null, stationary: true, movementRemaining: 0, unitStacks: [{ id: 'extra-1', unitTypeId: 'archer', count: 5, morale: 70 }] };
+    const b = value(startBattle({ ...base, armies: [...base.armies, extra] }, 'army-player', { x: 22, y: 6 }, 'battle-1', config));
+    expect(b.sides.defender.armyIds).toEqual(['guard-lumber_camp']);
+    expect(b.stacks.some((s) => s.armyId === 'extra')).toBe(false);
   });
 });

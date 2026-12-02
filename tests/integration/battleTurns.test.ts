@@ -75,10 +75,11 @@ describe('битви через сесію гри (MVP_ROADMAP.md Етап 6; SC
     const again = session.execute({ type: 'EndBattleUnitActivation', stackId: 'p-0' });
     expect(again.ok || again.errors[0]?.code).toBe('BATTLE_FINISHED');
 
-    // Результат уже в кампанії: охорони немає, шахта гравця, герой на ній без руху.
+    // Результат уже в кампанії: охорони немає, шахта гравця, герой стоїть на ній.
     expect(findArmy(finished, 'guard-iron_mine')).toBeUndefined();
     expect(finished.world.objects.find((o) => o.id === 'iron_mine')).toMatchObject({ ownerId: 'player', guardArmyId: null });
-    expect(findArmy(finished, 'army-player')).toMatchObject({ position: { x: 28, y: 12 }, movementRemaining: 0 });
+    // Рух лишається: до шахти веде дорога, крок коштує 1 (I-26).
+    expect(findArmy(finished, 'army-player')).toMatchObject({ position: { x: 28, y: 12 }, movementRemaining: 12 - 1 });
 
     expect(session.execute({ type: 'CloseBattle' }).ok).toBe(true);
     expect(session.getSnapshot().state.activeBattle).toBeNull();

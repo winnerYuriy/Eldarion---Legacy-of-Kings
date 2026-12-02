@@ -113,7 +113,8 @@ test.describe('покрокові битви (Етап 6)', () => {
     // Результат на карті: герой стоїть на захопленому таборі, бій не продовжити.
     await expect(battle(page)).toHaveCount(0);
     await expect(canvas(page)).toHaveAttribute('data-hero', '22,6');
-    await expect(page.locator('[data-panel=hero]')).toContainText('0/12');
+    // Рух лишається: крок на лісову клітину табору коштує 2 (I-26).
+    await expect(page.locator('[data-panel=hero]')).toContainText('10/12');
     await expect(page.getByRole('button', { name: 'Завершити хід' })).toBeEnabled();
   });
 });

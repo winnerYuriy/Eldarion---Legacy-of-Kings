@@ -34,7 +34,7 @@ export interface DamageInput {
  * Шкода загону за фіксованим порядком GAME_BALANCE.md §9.3:
  * 1) за бійця `max(1, attack − floor(armor × 0.5))`; 2) × живі бійці; 3) фланг ×1.25;
  * 4) місцевість цілі ×(1 − бонус захисту); 5) висота стрільця ×1.15; 6) «Тактика» ×1.10;
- * 7) Shaken ×0.75; 8) відповідь ×0.5; 9) округлення, мінімум 1.
+ * 7) Shaken ×0.75; 8) відповідь ×0.5; 8а) стрілець у ближньому бою ×0.5 (I-26); 9) округлення, мінімум 1.
  */
 export function computeDamage(input: DamageInput, rules: BattleRules): number {
   const armor = effectiveArmor(input.target, input.targetUnit, rules);
@@ -46,5 +46,6 @@ export function computeDamage(input: DamageInput, rules: BattleRules): number {
   if (input.attacker.tactics) damage *= rules.tacticsMultiplier;
   if (isShaken(input.attacker, rules)) damage *= rules.shakenMultiplier;
   if (input.retaliation) damage *= rules.retaliationMultiplier;
+  if (!input.ranged && input.attackerUnit.range > 1) damage *= rules.rangedMeleeMultiplier;
   return Math.max(1, roundHalfUp(damage));
 }

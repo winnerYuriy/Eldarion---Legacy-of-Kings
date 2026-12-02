@@ -1,6 +1,6 @@
 import { battleTileAt, isAlive, type BattleLogEntry, type BattleSide, type BattleState } from '../../domain/battle/battle';
 import { attackKind, isFlanked, reachableBattleCells } from '../../domain/battle/battleGeometry';
-import { canActivate, countOf } from '../../domain/battle/battleFlow';
+import { countOf, nextStackOf } from '../../domain/battle/battleFlow';
 import type { BattleTerrain } from '../../domain/battle/battleRules';
 import { computeDamage, isShaken } from '../../domain/battle/damage';
 import { findUnitDefinition, type GameConfig } from '../../domain/config/gameConfig';
@@ -56,8 +56,10 @@ export interface BattleView {
   readonly round: number;
   readonly maxRounds: number;
   readonly status: 'inProgress' | 'finished';
-  /** Результат для гравця; null — битва триває. */
-  readonly outcome: 'victory' | 'defeat' | 'draw' | null;
+  /** Результат для гравця; null — битва триває. Нічиїх немає (I-26). */
+  readonly outcome: 'victory' | 'defeat' | null;
+  /** Чим скінчилася битва: знищенням, відступом через зламаний дух чи після останнього раунду. */
+  readonly endReason: 'destroyed' | 'broken' | 'roundLimit' | null;
   readonly playerSide: BattleSide | null;
   readonly activeSide: BattleSide;
   readonly playerTurn: boolean;
@@ -77,12 +79,14 @@ export function getBattleView(state: GameState, config: GameConfig): BattleView 
   if (!battle) return null;
   const human = playerSide(state, battle);
   const playerTurn = battle.status === 'inProgress' && battle.activeSide === human;
+  // Чий хід у стороні гравця — визначає ініціатива (I-26).
+  const nextId = playerTurn && human ? nextStackOf(battle, human, config)?.id : undefined;
 
   const stacks = battle.stacks.map((stack): BattleStackView => {
     const unit = findUnitDefinition(config, stack.unitTypeId);
     const own = stack.side === human;
     const active = battle.activeStackId === stack.id;
-    const canAct = playerTurn && own && (active || (battle.activeStackId === null && canActivate(stack)));
+    const canAct = own && stack.id === nextId;
     const actionPoints = active ? stack.actionPoints : canAct ? config.battle.actionPoints : 0;
     const attacked = active && stack.attacked;
     const defending = active ? stack.defending : canAct ? false : stack.defending;
@@ -144,8 +148,7 @@ export function getBattleView(state: GameState, config: GameConfig): BattleView 
       .filter((s) => side !== null && s.side === side)
       .map(({ unitTypeId, initialCount, count }) => ({ unitTypeId, initialCount, count }));
   const enemySide: BattleSide | null = human === null ? null : human === 'attacker' ? 'defender' : 'attacker';
-  const outcome =
-    battle.status !== 'finished' ? null : battle.winner === null ? 'draw' : battle.winner === human ? 'victory' : 'defeat';
+  const outcome = battle.status !== 'finished' || battle.winner === null ? null : battle.winner === human ? 'victory' : 'defeat';
 
   return {
     id: battle.id,
@@ -153,6 +156,7 @@ export function getBattleView(state: GameState, config: GameConfig): BattleView 
     maxRounds: config.battle.maxRounds,
     status: battle.status,
     outcome,
+    endReason: battle.endReason,
     playerSide: human,
     activeSide: battle.activeSide,
     playerTurn,

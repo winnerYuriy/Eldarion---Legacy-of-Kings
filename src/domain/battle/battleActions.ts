@@ -5,7 +5,7 @@ import { fail, ok, type Result } from '../shared/result';
 import type { GridPosition, Id } from '../shared/schema';
 import { battleTileAt, chebyshev, findBattleStack, isAlive, type BattleStack, type BattleState } from './battle';
 import { attackKind, isFlanked, reachableBattleCells } from './battleGeometry';
-import { canActivate, checkVictory, endActivation, handleDestroyed } from './battleFlow';
+import { canActivate, checkVictory, endActivation, handleDestroyed, nextStackOf } from './battleFlow';
 import { computeDamage, isShaken, stackCount } from './damage';
 
 /*
@@ -27,9 +27,9 @@ interface Actor {
 }
 
 /**
- * Перевіряє, що загін може діяти зараз (§9.1): битва триває, черга його сторони,
- * загін ще не активувався й не діє інший загін. Перша дія розпочинає активацію: 2 ОД,
- * «Захист» з минулої активації спадає.
+ * Перевіряє, що загін може діяти зараз (§9.1; I-26): битва триває, черга його сторони,
+ * загін ще не активувався, не діє інший загін і настала його черга за ініціативою.
+ * Перша дія розпочинає активацію: 2 ОД, «Захист» з минулої активації спадає.
  */
 function activate(battle: BattleState, stackId: Id, config: GameConfig): Result<Actor> {
   if (battle.status === 'finished') return fail(domainError('BATTLE_FINISHED', { battleId: battle.id }));
@@ -45,6 +45,8 @@ function activate(battle: BattleState, stackId: Id, config: GameConfig): Result<
   if (!canActivate(stack)) {
     return fail(domainError(stack.activated ? 'STACK_ALREADY_ACTIVATED' : 'STACK_CANNOT_ACT', { stackId }));
   }
+  const next = nextStackOf(battle, stack.side, config);
+  if (next && next.id !== stackId) return fail(domainError('NOT_STACK_TURN', { stackId, nextStackId: next.id }));
   const started: BattleStack = { ...stack, actionPoints: config.battle.actionPoints, attacked: false, defending: false };
   return ok({
     battle: { ...battle, activeStackId: stackId, stacks: battle.stacks.map((s) => (s.id === stackId ? started : s)) },
@@ -155,7 +157,7 @@ export function attackBattleStack(battle: BattleState, stackId: Id, targetId: Id
     next = strike(next, defender, targetUnit, current, unit, { ranged: false, retaliation: true, flank: false }, config);
   }
 
-  next = checkVictory(next, config);
+  next = checkVictory(next);
   if (next.status === 'finished') return ok(next);
   return ok(spendActionPoint(next, stackId, config));
 }

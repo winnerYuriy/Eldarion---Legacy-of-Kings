@@ -42,6 +42,8 @@ export const battleStackSchema = z.object({
   /** Чисельність на початку раунду — для штрафу моралі за втрати (§9.6). */
   countAtRoundStart: nonNegativeIntSchema,
   morale: z.int().min(MORALE_MIN).max(MORALE_MAX),
+  /** Мораль до битви: після битви вона відновлюється (I-26). */
+  initialMorale: z.int().min(MORALE_MIN).max(MORALE_MAX),
   position: gridPositionSchema,
   activated: z.boolean(),
   actionPoints: nonNegativeIntSchema,
@@ -75,7 +77,8 @@ export const battleLogEntrySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('skip'), stackId: idSchema }),
   z.object({ kind: z.literal('destroyed'), stackId: idSchema }),
   z.object({ kind: z.literal('morale'), stackId: idSchema, change: z.int() }),
-  z.object({ kind: z.literal('end'), winner: battleSideSchema.nullable() }),
+  z.object({ kind: z.literal('retreat'), side: battleSideSchema }),
+  z.object({ kind: z.literal('end'), winner: battleSideSchema, reason: z.enum(['destroyed', 'broken', 'roundLimit']) }),
 ]);
 export type BattleLogEntry = z.infer<typeof battleLogEntrySchema>;
 
@@ -86,8 +89,13 @@ export const battleStateSchema = z.object({
   /** Загін, що зараз діє; null — сторона ще не обрала загін. */
   activeStackId: idSchema.nullable(),
   status: z.enum(['inProgress', 'finished']),
-  /** Переможець; null у завершеній битві — нічия. */
+  /** Переможець; null — битва триває. Нічиїх немає (I-26). */
   winner: battleSideSchema.nullable(),
+  /**
+   * Чим скінчилася битва: `destroyed` — суперника знищено; `broken` — бойовий дух суперника
+   * зламано й він відступив; `roundLimit` — після останнього раунду відступила слабша сторона.
+   */
+  endReason: z.enum(['destroyed', 'broken', 'roundLimit']).nullable(),
   /** Клітина глобальної карти, де стоїть захисник. */
   position: gridPositionSchema,
   /** Об'єкт карти, охорону якого атакують; null — бій з армією поза об'єктом. */

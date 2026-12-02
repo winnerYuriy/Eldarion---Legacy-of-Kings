@@ -61,6 +61,7 @@ function battleStacksFor(
         initialCount: stack.count,
         countAtRoundStart: stack.count,
         morale: stack.morale,
+        initialMorale: stack.morale,
         position,
         activated: false,
         actionPoints: 0,
@@ -75,8 +76,9 @@ function battleStacksFor(
 
 /**
  * Початок битви (TECHNICAL_DESIGN.md §10; I-26): армія атакує чужу армію на сусідній
- * клітині глобальної карти. Потрібні хоча б один загін і хоча б 1 очко руху. Захисник —
- * усі чужі армії на клітині (наприклад, гарнізон і армія героя у фортеці).
+ * клітині глобальної карти. Потрібні хоча б один загін і хоча б 1 очко руху. Захищається
+ * одна армія — та, яку атакують: армія героя, якщо вона на клітині, інакше перша з загонами
+ * (гарнізон б'ється окремим боєм).
  */
 export function startBattle(
   state: GameState,
@@ -96,8 +98,10 @@ export function startBattle(
   if (attacker.movementRemaining < 1) {
     return fail(domainError('NOT_ENOUGH_MOVEMENT', { target, movementRemaining: attacker.movementRemaining }));
   }
-  const defenderArmies = defenders.filter((a) => a.ownerId === defenderOwner && a.unitStacks.length > 0);
-  if (defenderArmies.length === 0) return fail(domainError('NO_ENEMY_THERE', { target }));
+  const candidates = defenders.filter((a) => a.ownerId === defenderOwner && a.unitStacks.length > 0);
+  const defender = candidates.find((a) => a.heroId !== null) ?? candidates[0];
+  if (!defender) return fail(domainError('NO_ENEMY_THERE', { target }));
+  const defenderArmies = [defender];
 
   const rules = config.battle;
   const map = battleMapFor(state, target, rules);
@@ -115,6 +119,7 @@ export function startBattle(
     activeStackId: null,
     status: 'inProgress',
     winner: null,
+    endReason: null,
     position: { ...target },
     objectId: object && defenderArmies.some((a) => a.id === object.guardArmyId) ? object.id : null,
     sides: {

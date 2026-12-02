@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { strings } from '../../config/content/strings.uk';
 import type { BattleStackView, BattleView } from '../../application/queries/battleView';
 import type { BattleLogEntry } from '../../domain/battle/battle';
@@ -26,7 +25,7 @@ function stackLabel(stack: BattleStackView): string {
   return `${unitName(stack.unitTypeId)} ${stack.count}`;
 }
 
-function logLine(entry: BattleLogEntry, name: (id: string) => string): string {
+function logLine(entry: BattleLogEntry, name: (id: string) => string, playerSide: BattleView['playerSide']): string {
   const l = t.log;
   switch (entry.kind) {
     case 'round':
@@ -48,22 +47,21 @@ function logLine(entry: BattleLogEntry, name: (id: string) => string): string {
       return `${name(entry.stackId)}: ${l.destroyed}`;
     case 'morale':
       return `${name(entry.stackId)}: ${l.morale} ${entry.change > 0 ? '+' : ''}${entry.change}`;
+    case 'retreat':
+      return `${entry.side === playerSide ? l.youRetreat : l.enemyRetreats}`;
     case 'end':
-      return entry.winner === null ? l.draw : '';
+      return '';
   }
 }
 
 /**
  * Тимчасовий екран битви (MVP_ROADMAP.md Етап 6): бойова карта 12 × 8 на DOM-сітці,
- * панель вибраного загону, журнал і вікно результату. Фінальний вигляд — на Етапі 9.
+ * панель загону, що діє, журнал і вікно результату. Фінальний вигляд — на Етапі 9.
  */
 export function BattlePanel({ view, run }: BattlePanelProps) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const living = view.stacks.filter((s) => s.alive);
-  const actable = living.filter((s) => s.canAct);
-  // Діючий загін завжди вибраний; інакше — вибраний гравцем або перший, що може діяти.
-  const selected =
-    living.find((s) => s.active && s.own) ?? actable.find((s) => s.id === selectedId) ?? actable[0] ?? null;
+  // Чий хід — визначає ініціатива (I-26): гравець не обирає загін.
+  const selected = living.find((s) => s.canAct) ?? null;
   const moves = new Map((selected?.moves ?? []).map((m) => [`${m.x},${m.y}`, m.cost]));
   const targets = new Map((selected?.targets ?? []).map((target) => [target.id, target]));
   const name = (id: string) => {
@@ -74,11 +72,7 @@ export function BattlePanel({ view, run }: BattlePanelProps) {
 
   const clickCell = (x: number, y: number) => {
     const occupant = living.find((s) => s.position.x === x && s.position.y === y);
-    if (occupant?.own) {
-      if (occupant.canAct) setSelectedId(occupant.id);
-      return;
-    }
-    if (!selected) return;
+    if (occupant?.own || !selected) return;
     if (occupant && targets.has(occupant.id)) {
       run({ type: 'AttackBattleUnit', stackId: selected.id, targetId: occupant.id });
       return;
@@ -135,7 +129,7 @@ export function BattlePanel({ view, run }: BattlePanelProps) {
   }
 
   const logLines = view.log
-    .map((entry) => logLine(entry, name))
+    .map((entry) => logLine(entry, name, view.playerSide))
     .filter((line) => line !== '')
     .slice(-14);
 
@@ -219,9 +213,16 @@ export function BattlePanel({ view, run }: BattlePanelProps) {
 
 function BattleResult({ view, onClose }: { view: BattleView; onClose: () => void }) {
   const r = t.result;
-  const outcome = view.outcome ?? 'draw';
-  const text =
-    outcome === 'victory' ? (view.objectId ? r.victoryObject : r.victoryText) : outcome === 'defeat' ? r.defeatText : r.drawText;
+  const outcome = view.outcome ?? 'defeat';
+  const destroyed = view.endReason === 'destroyed';
+  let text: string;
+  if (outcome === 'victory') {
+    if (destroyed) text = view.objectId ? r.victoryObject : r.victoryText;
+    else text = view.objectId ? r.victoryDispersed : r.victoryRetreat;
+  } else {
+    text = destroyed ? r.defeatText : r.defeatRetreat;
+  }
+  if (view.endReason === 'roundLimit') text = `${r.roundLimit} ${text}`;
   const rows = (losses: BattleView['losses']['player']) => (
     <ul className="queue">
       {losses.map((loss, index) => (
@@ -248,7 +249,9 @@ function BattleResult({ view, onClose }: { view: BattleView; onClose: () => void
         </button>
       }
     >
-      <p data-outcome={outcome}>{text}</p>
+      <p data-outcome={outcome} data-reason={view.endReason ?? ''}>
+        {text}
+      </p>
       <h3 className="panel__subtitle">{r.yours}</h3>
       {rows(view.losses.player)}
       <h3 className="panel__subtitle">{r.theirs}</h3>

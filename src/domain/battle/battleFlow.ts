@@ -1,11 +1,11 @@
 import { MORALE_MAX, MORALE_MIN } from '../army/unitStack';
 import { findUnitDefinition, type GameConfig } from '../config/gameConfig';
 import { aliveStacks, chebyshev, isAlive, otherSide, type BattleLogEntry, type BattleSide, type BattleStack, type BattleState } from './battle';
-import { stackCount } from './damage';
+import { isShaken, stackCount } from './damage';
 
 /*
- * Черговість битви (GAME_BALANCE.md §9.1, §9.6, §9.9): раунди, почергова активація
- * загонів, мораль за втрати й завершення битви.
+ * Черговість битви (GAME_BALANCE.md §9.1, §9.6, §9.9; I-26): раунди, почергова активація
+ * загонів за ініціативою, мораль за втрати, перемога й відступ (нічиїх немає).
  */
 
 const clampMorale = (value: number) => Math.min(MORALE_MAX, Math.max(MORALE_MIN, value));
@@ -22,6 +22,28 @@ export function canActivate(stack: BattleStack): boolean {
 
 export function sideCanAct(battle: BattleState, side: BattleSide): boolean {
   return battle.stacks.some((s) => s.side === side && canActivate(s));
+}
+
+/**
+ * Чия черга в стороні (I-26): серед загонів, що ще можуть діяти, — з найбільшим «Рухом»;
+ * за рівного — у порядку армії. Під час активації — загін, що діє.
+ */
+export function nextStackOf(battle: BattleState, side: BattleSide, config: GameConfig): BattleStack | undefined {
+  if (battle.activeStackId) {
+    const active = battle.stacks.find((s) => s.id === battle.activeStackId);
+    if (active && active.side === side) return active;
+  }
+  let best: BattleStack | undefined;
+  let bestMovement = -Infinity;
+  for (const stack of battle.stacks) {
+    if (stack.side !== side || !canActivate(stack)) continue;
+    const movement = findUnitDefinition(config, stack.unitTypeId)?.movement ?? 0;
+    if (movement > bestMovement) {
+      best = stack;
+      bestMovement = movement;
+    }
+  }
+  return best;
 }
 
 function withLog(battle: BattleState, ...entries: BattleLogEntry[]): BattleState {
@@ -44,25 +66,40 @@ export function changeMorale(battle: BattleState, stackId: string, change: numbe
   );
 }
 
-/**
- * Перемога — знищення всіх загонів суперника (§9.9). Переможці отримують +5 моралі (§9.6).
- */
-export function checkVictory(battle: BattleState, config: GameConfig): BattleState {
+function finish(battle: BattleState, winner: BattleSide, reason: NonNullable<BattleState['endReason']>): BattleState {
+  const retreat: BattleLogEntry[] = reason === 'destroyed' ? [] : [{ kind: 'retreat', side: otherSide(winner) }];
+  return withLog(
+    { ...battle, status: 'finished', winner, endReason: reason, activeStackId: null },
+    ...retreat,
+    { kind: 'end', winner, reason },
+  );
+}
+
+/** Перемога знищенням усіх загонів суперника (§9.9). */
+export function checkVictory(battle: BattleState): BattleState {
   if (battle.status === 'finished') return battle;
   const attackerAlive = aliveStacks(battle, 'attacker').length > 0;
   const defenderAlive = aliveStacks(battle, 'defender').length > 0;
   if (attackerAlive && defenderAlive) return battle;
-  const winner: BattleSide | null = attackerAlive ? 'attacker' : defenderAlive ? 'defender' : null;
-  let next = battle;
-  if (winner) {
-    for (const stack of aliveStacks(next, winner)) next = changeMorale(next, stack.id, config.battle.morale.victoryBonus);
-  }
-  return withLog({ ...next, status: 'finished', winner, activeStackId: null }, { kind: 'end', winner });
+  // Обидві сторони не можуть загинути одночасно: атакувальник гине лише від відповіді живої цілі.
+  return finish(battle, attackerAlive ? 'attacker' : 'defender', 'destroyed');
 }
 
-/** Нічия після останнього раунду без переможця (§9.9). */
-function finishDraw(battle: BattleState): BattleState {
-  return withLog({ ...battle, status: 'finished', winner: null, activeStackId: null }, { kind: 'end', winner: null });
+/** Частка уцілілого HP сторони — сила для рішення, хто відступає (I-26). */
+export function strengthShare(battle: BattleState, side: BattleSide, config: GameConfig): number {
+  let current = 0;
+  let initial = 0;
+  for (const stack of battle.stacks) {
+    if (stack.side !== side) continue;
+    current += stack.currentHp;
+    initial += stack.initialCount * (findUnitDefinition(config, stack.unitTypeId)?.hp ?? 1);
+  }
+  return initial > 0 ? current / initial : 0;
+}
+
+/** Хто з двох відступає: слабша сторона; за рівної сили — нападник. */
+function weakerSide(battle: BattleState, config: GameConfig): BattleSide {
+  return strengthShare(battle, 'defender', config) < strengthShare(battle, 'attacker', config) ? 'defender' : 'attacker';
 }
 
 /** Мораль за втрату 25% чисельності за раунд (§9.6). */
@@ -80,8 +117,7 @@ function applyRoundLosses(battle: BattleState, config: GameConfig): BattleState 
 
 /**
  * Новий раунд: усі живі загони знову можуть діяти, першою діє сторона нападника.
- * Загін з моралью 0 пропускає активацію (§9.6). Якщо діяти не може жоден загін,
- * раунди минають до нічиєї.
+ * Загін з моралью 0 пропускає активацію (§9.6).
  */
 function startRound(battle: BattleState, round: number, config: GameConfig): BattleState {
   let next: BattleState = withLog(
@@ -105,9 +141,20 @@ function startRound(battle: BattleState, round: number, config: GameConfig): Bat
   return endRound(next, config);
 }
 
+/**
+ * Кінець раунду (I-26): мораль за втрати; сторона, у якої всі уцілілі загони в стані Shaken,
+ * відступає (якщо обидві — слабша); після останнього раунду відступає слабша сторона.
+ */
 function endRound(battle: BattleState, config: GameConfig): BattleState {
   const next = applyRoundLosses(battle, config);
-  if (next.round >= config.battle.maxRounds) return finishDraw(next);
+  const broken = (side: BattleSide) => aliveStacks(next, side).every((s) => isShaken(s, config.battle));
+  const attackerBroken = broken('attacker');
+  const defenderBroken = broken('defender');
+  if (attackerBroken || defenderBroken) {
+    const loser = attackerBroken && defenderBroken ? weakerSide(next, config) : attackerBroken ? 'attacker' : 'defender';
+    return finish(next, otherSide(loser), 'broken');
+  }
+  if (next.round >= config.battle.maxRounds) return finish(next, otherSide(weakerSide(next, config)), 'roundLimit');
   return startRound(next, next.round + 1, config);
 }
 
@@ -118,7 +165,7 @@ export function beginFirstRound(battle: BattleState, config: GameConfig): Battle
 
 /**
  * Завершує активацію поточного загону й передає хід (§9.1): іншій стороні, якщо в неї
- * є кому діяти, інакше — тій самій; коли не може діяти ніхто, починається новий раунд.
+ * є кому діяти, інакше — тій самій; коли не може діяти ніхто, раунд завершується.
  */
 export function endActivation(battle: BattleState, config: GameConfig): BattleState {
   if (battle.status === 'finished') return battle;

@@ -511,6 +511,7 @@ interface BattleStack {
   initialCount: number;
   countAtRoundStart: number;       // для моралі за втрату 25% за раунд
   morale: number;
+  initialMorale: number;           // після битви мораль відновлюється (I-26)
   position: GridPosition;
   activated: boolean;
   actionPoints: number;
@@ -525,13 +526,14 @@ interface BattleState {
   activeSide: "attacker" | "defender";
   activeStackId: Id | null;
   status: "inProgress" | "finished";
-  winner: "attacker" | "defender" | null;   // null у завершеній битві — нічия
+  winner: "attacker" | "defender" | null;   // null — битва триває; нічиїх немає (I-26)
+  endReason: "destroyed" | "broken" | "roundLimit" | null;
   position: GridPosition;          // клітина захисника на глобальній карті
   objectId: Id | null;             // об'єкт, охорону якого атакують
   sides: Record<"attacker" | "defender", { ownerId: Id; armyIds: Id[] }>;
   map: BattleMap;
   stacks: BattleStack[];
-  log: BattleLogEntry[];           // раунд, рух, атака, захист, очікування, пропуск, знищення, мораль, кінець
+  log: BattleLogEntry[];           // раунд, рух, атака, захист, очікування, пропуск, знищення, мораль, відступ, кінець
 }
 ```
 
@@ -680,7 +682,8 @@ Zod-схеми є джерелом істини для типів конфігу
 
 ### 1.10 — 2026-12-02 (Етап 6)
 
-- `GameState.activeBattle` (за замовчуванням `null`, старі збереження завантажуються). Модель `BattleState` уточнено (§10): `status` + `winner` замість `victory`/`defeat`/`draw` (результат відносно гравця рахує запит), журнал `log`, сторони, клітина й об'єкт битви; `BattleStack` має ID загону армії, початкову чисельність і чисельність на початку раунду.
+- `GameState.activeBattle` (за замовчуванням `null`, старі збереження завантажуються). Модель `BattleState` уточнено (§10): `status` + `winner` + `endReason` замість `victory`/`defeat`/`draw` (нічиїх немає, I-26; результат відносно гравця рахує запит), журнал `log`, сторони, клітина й об'єкт битви; `BattleStack` має ID загону армії, початкову чисельність і мораль, чисельність на початку раунду.
+- Рішення власника I-26: черговість у стороні за ініціативою (`nextStackOf`), відступ замість нічиєї (`battleFlow`), відступ і розбіг у кампанії (`battleResolution`), стрілець у ближньому бою ×0.5 (`damage`), одна армія-захисник (`battleSetup`).
 - Конфігурація доповнена `battle` (параметри §9, місцевість §10, шаблони 12 × 8, вибір шаблону за місцевістю) з перевіркою розмірів шаблонів і прохідності зон розстановки.
 - Домен `battle/`: `battleSetup` (бойова карта, розстановка), `battleFlow` (раунди, черговість, мораль, перемога, нічия), `battleActions` (рух, атака з відповіддю, захист, очікування), `damage` (шкода §9.3), `battleGeometry` (досяжні клітини, пряма видимість, фланг), `battleAi` (простий AI суперника, I-26), `battleResolution` (результат для кампанії).
 - Application: `battle/battleCommands.ts` (команди битви, хід AI за суперника, передача результату), запит `getBattleView`. Поки є `activeBattle`, решта команд і кінець ходу повертають `BATTLE_IN_PROGRESS`. Герой після поразки не рухається `recoveryTurnsRemaining` ходів (`movementAllowance`, `endPlayerTurn`).

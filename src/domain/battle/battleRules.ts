@@ -41,6 +41,7 @@ export const battleRulesSchema = z.object({
   /** Скільки стовпців з кожного краю займає зона розстановки (§9.8). */
   deployColumns: positiveIntSchema,
   actionPoints: positiveIntSchema,
+  /** Після цього раунду відступає слабша сторона — нічиїх немає (I-26). */
   maxRounds: positiveIntSchema,
   /** Частка броні цілі, що зменшує шкоду: `attack − floor(armor × armorFactor)` (§9.3). */
   armorFactor: fractionSchema,
@@ -50,6 +51,8 @@ export const battleRulesSchema = z.object({
   tacticsMultiplier: multiplierSchema,
   shakenMultiplier: multiplierSchema,
   retaliationMultiplier: multiplierSchema,
+  /** Стрілець у ближньому бою б'є вполовину (I-26). */
+  rangedMeleeMultiplier: multiplierSchema,
   morale: z.object({
     shakenThreshold: nonNegativeIntSchema,
     /** Частка чисельності, втрата якої за раунд знижує мораль (§9.6). */

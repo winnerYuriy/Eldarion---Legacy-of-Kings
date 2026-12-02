@@ -1,9 +1,9 @@
 import type { UnitDefinition } from '../army/unitDefinition';
 import { findUnitDefinition, type GameConfig } from '../config/gameConfig';
 import type { GridPosition } from '../shared/schema';
-import { aliveStacks, battleTileAt, chebyshev, findBattleStack, otherSide, type BattleStack, type BattleState } from './battle';
+import { aliveStacks, battleTileAt, chebyshev, otherSide, type BattleStack, type BattleState } from './battle';
 import type { BattleAction } from './battleActions';
-import { canActivate } from './battleFlow';
+import { nextStackOf } from './battleFlow';
 import { attackKind, isFlanked, reachableBattleCells } from './battleGeometry';
 import { computeDamage, isShaken } from './damage';
 
@@ -54,9 +54,7 @@ function nearestEnemyDistance(battle: BattleState, side: BattleStack['side'], fr
 /** Наступна дія AI для сторони, що зараз ходить; null — битва завершена. */
 export function chooseAiAction(battle: BattleState, config: GameConfig): BattleAction | null {
   if (battle.status === 'finished') return null;
-  const stack =
-    (battle.activeStackId ? findBattleStack(battle, battle.activeStackId) : undefined) ??
-    battle.stacks.find((s) => s.side === battle.activeSide && canActivate(s));
+  const stack = nextStackOf(battle, battle.activeSide, config);
   if (!stack) return null;
   const unit = findUnitDefinition(config, stack.unitTypeId);
   const fresh = battle.activeStackId !== stack.id;
