@@ -1,5 +1,5 @@
 import { loadGameConfig } from '../infrastructure/config/loadGameConfig';
-import { createLocalSaveStore } from '../infrastructure/save/localSaveStore';
+import { createBrowserSaveStore } from '../infrastructure/save/browserSaveStore';
 import { FarewellScreen } from '../presentation/screens/FarewellScreen';
 import { GameScreen } from '../presentation/screens/GameScreen';
 import { IntroScreen } from '../presentation/screens/IntroScreen';
@@ -10,8 +10,8 @@ import { useUiStore } from '../presentation/state/uiStore';
 
 /** Корінь композиції: конфігурацію перевіряємо один раз під час запуску (TECHNICAL_DESIGN.md §13). */
 const gameConfig = loadGameConfig();
-/** Автозбереження після кожного ходу (I-24); на Етапі 8 — IndexedDB і три слоти. */
-const saveStore = createLocalSaveStore();
+/** Автозбереження у файл `avtosave` після кожного ходу (I-24); ручні слоти — Етап 8. */
+const saveStore = createBrowserSaveStore();
 
 function CurrentScreen() {
   const screen = useUiStore((state) => state.screen);

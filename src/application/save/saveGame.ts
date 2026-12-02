@@ -27,12 +27,12 @@ export const saveRecordSchema = z.object({
 });
 export type SaveRecord = z.infer<typeof saveRecordSchema>;
 
-/** Порт сховища збережень; реалізація — в Infrastructure (localStorage, згодом IndexedDB). */
+/** Порт сховища збережень; реалізація — в Infrastructure (файл `avtosave` в OPFS браузера). */
 export interface SaveStore {
-  /** Атомарно записує автозбереження; false — сховище недоступне або переповнене. */
-  write(record: SaveRecord): boolean;
+  /** Атомарно перезаписує автозбереження; false — сховище недоступне або переповнене. */
+  write(record: SaveRecord): Promise<boolean>;
   /** Сирі дані автозбереження; undefined — збереження немає. */
-  read(): unknown;
+  read(): Promise<unknown>;
 }
 
 export interface SaveMeta {
@@ -58,8 +58,8 @@ export type SaveReadResult =
   | { readonly status: 'ok'; readonly record: SaveRecord };
 
 /** Читає й перевіряє автозбереження: схема, сценарій і розмір карти мають збігатися з конфігурацією. */
-export function readSave(store: SaveStore, config: GameConfig): SaveReadResult {
-  const raw = store.read();
+export async function readSave(store: SaveStore, config: GameConfig): Promise<SaveReadResult> {
+  const raw = await store.read();
   if (raw === undefined) return { status: 'empty' };
   const parsed = saveRecordSchema.safeParse(raw);
   if (!parsed.success) return { status: 'corrupted' };

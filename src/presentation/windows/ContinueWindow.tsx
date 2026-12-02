@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { strings } from '../../config/content/strings.uk';
 import { readSave, type SaveReadResult } from '../../application/save/saveGame';
 import { resumeGameSession, useGameConfig, useSaveStore } from '../state/gameSessionStore';
@@ -21,11 +21,22 @@ export function ContinueWindow() {
   const startCampaign = useUiStore((state) => state.startCampaign);
   const config = useGameConfig();
   const saveStore = useSaveStore();
-  const [save] = useState<SaveReadResult>(() => (saveStore ? readSave(saveStore, config) : { status: 'empty' }));
+  const [save, setSave] = useState<SaveReadResult | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    const reading = saveStore ? readSave(saveStore, config) : Promise.resolve<SaveReadResult>({ status: 'empty' });
+    void reading.then((result) => {
+      if (alive) setSave(result);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [saveStore, config]);
   const t = strings.continueGame;
 
   const load = () => {
-    if (save.status !== 'ok') return;
+    if (save?.status !== 'ok') return;
     resumeGameSession(config, save.record, saveStore);
     startCampaign();
   };
@@ -41,10 +52,11 @@ export function ContinueWindow() {
         </button>
       }
     >
-      {save.status === 'empty' && <p>{t.noSaves}</p>}
-      {save.status === 'corrupted' && <p role="alert">{t.corrupted}</p>}
+      {save === null && <p className="note">{t.reading}</p>}
+      {save?.status === 'empty' && <p>{t.noSaves}</p>}
+      {save?.status === 'corrupted' && <p role="alert">{t.corrupted}</p>}
       <ul className="save-slots">
-        {save.status === 'ok' && (
+        {save?.status === 'ok' && (
           <li className="save-slot" data-slot="auto">
             <span className="save-slot__number" title={t.autosaveTitle}>
               💾 {t.autosaveLabel}

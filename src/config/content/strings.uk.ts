@@ -78,7 +78,8 @@ export const strings = {
     noSaves: 'Збережених ігор ще немає. Гра зберігається сама після кожного «Завершити хід».',
     load: 'Завантажити',
     autosaveLabel: 'Авто',
-    autosaveTitle: 'Автозбереження',
+    autosaveTitle: 'Автозбереження (файл avtosave)',
+    reading: 'Читаємо збереження…',
     turn: 'хід',
     corrupted: 'Автозбереження пошкоджене — завантажити його не вдасться.',
     devNote: 'Ручні слоти збереження з\'являться на Етапі 8 роадмапу.',
@@ -161,8 +162,6 @@ export const strings = {
   } as Record<string, { name: string; icon: string; description: string }>,
 
   campaign: {
-    autosaved: 'Збережено',
-    autosavedHint: 'Гру автоматично збережено після завершення ходу',
     autosaveFailed: 'Не вдалося зберегти гру — сховище браузера недоступне або переповнене',
     mapTab: 'Карта',
     settlementTab: 'Поселення',

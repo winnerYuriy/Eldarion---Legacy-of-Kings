@@ -21,7 +21,7 @@ type CampaignTab = 'map' | 'settlement';
  */
 export function CampaignScreen({ session }: { session: GameSession }) {
   const returnToMenu = useUiStore((state) => state.returnToMenu);
-  const { state, lastReport, lastAutosave } = useGameSnapshot(session);
+  const { state, lastReport, autosaveFailed } = useGameSnapshot(session);
   const settlementId = state.settlements[0]?.id ?? '';
   const settlementView = getSettlementView(state, settlementId, session.config);
   const worldView = getWorldView(state, session.config);
@@ -88,14 +88,10 @@ export function CampaignScreen({ session }: { session: GameSession }) {
             <span data-turn={settlementView.turn}>
               {strings.gameScreen.turn} {settlementView.turn}
             </span>
-            {lastAutosave && (
-              <span
-                className={lastAutosave.ok ? 'autosave' : 'autosave autosave--failed'}
-                data-autosave={lastAutosave.ok ? lastAutosave.turn : 'failed'}
-                title={lastAutosave.ok ? strings.campaign.autosavedHint : strings.campaign.autosaveFailed}
-              >
-                {' · '}
-                {lastAutosave.ok ? `💾 ${strings.campaign.autosaved}` : `⚠ ${strings.campaign.autosaveFailed}`}
+            {autosaveFailed && (
+              <span className="autosave--failed" role="status" data-autosave="failed">
+                {' · ⚠ '}
+                {strings.campaign.autosaveFailed}
               </span>
             )}
           </p>
