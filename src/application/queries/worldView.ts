@@ -53,6 +53,8 @@ export interface ReachableCellView {
   readonly x: number;
   readonly y: number;
   readonly cost: number;
+  /** Попередня клітина найдешевшого шляху — для показу маршруту. */
+  readonly from: GridPosition | null;
 }
 
 export interface WorldView {
@@ -78,7 +80,15 @@ export function getWorldView(state: GameState, config: GameConfig): WorldView {
   const reachable = heroArmy
     ? [...reachableForArmy(state, heroArmy.id, config).values()]
         .filter((cell) => cell.cost > 0)
-        .map((cell) => ({ x: cell.position.x, y: cell.position.y, cost: cell.cost }))
+        .map((cell) => {
+          const [fx, fy] = cell.previous ? cell.previous.split(',').map(Number) : [];
+          return {
+            x: cell.position.x,
+            y: cell.position.y,
+            cost: cell.cost,
+            from: fx !== undefined && fy !== undefined ? { x: fx, y: fy } : null,
+          };
+        })
     : [];
 
   return {

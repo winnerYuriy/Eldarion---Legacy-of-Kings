@@ -12,9 +12,9 @@ describe('глобальна карта через сесію гри (MVP_ROADMA
     const session = createGameSession(config);
     const snapshot = () => session.getSnapshot().state;
 
-    expect(session.execute({ type: 'MoveArmy', armyId: ARMY, x: 5, y: 14 }).ok).toBe(true);
+    expect(session.execute({ type: 'MoveArmy', armyId: ARMY, x: 10, y: 28 }).ok).toBe(true);
     expect(snapshot().world.objects.find((o) => o.id === 'stone_outcrop')?.ownerId).toBe('player');
-    expect(snapshot().armies.find((a) => a.id === ARMY)?.movementRemaining).toBe(1);
+    expect(snapshot().armies.find((a) => a.id === ARMY)?.movementRemaining).toBe(2);
 
     const report = session.endTurn();
     expect(report.ok && report.value.settlements['fort_ashford']?.economy.log).toContainEqual({
@@ -23,12 +23,12 @@ describe('глобальна карта через сесію гри (MVP_ROADMA
       reason: 'objectIncome',
       sourceId: 'stone_outcrop',
     });
-    expect(snapshot().armies.find((a) => a.id === ARMY)?.movementRemaining).toBe(6);
+    expect(snapshot().armies.find((a) => a.id === ARMY)?.movementRemaining).toBe(12);
   });
 
   it('чужою армією керувати не можна', () => {
     const session = createGameSession(config);
-    const result = session.execute({ type: 'MoveArmy', armyId: 'guard-lumber_camp', x: 10, y: 3 });
+    const result = session.execute({ type: 'MoveArmy', armyId: 'guard-lumber_camp', x: 21, y: 6 });
     expect(!result.ok && result.errors[0].code).toBe('NOT_OWNER');
   });
 
@@ -75,7 +75,7 @@ describe('глобальна карта через сесію гри (MVP_ROADMA
 
   it('модель карти: склад чужих армій прихований, досяжні клітини є', () => {
     const view = getWorldView(createInitialGameState(config), config);
-    expect(view.hero).toMatchObject({ name: 'Северин', movementRemaining: 6, movementAllowance: 6, position: { x: 3, y: 9 } });
+    expect(view.hero).toMatchObject({ name: 'Северин', movementRemaining: 12, movementAllowance: 12, position: { x: 6, y: 18 } });
     expect(view.armies.find((a) => a.id === 'guard-iron_mine')).toMatchObject({ owner: 'enemy', stacks: null, sizeEstimate: 'medium' });
     // Приблизний розмір охорони (I-23): 6 — невеликий загін, 12 — загін, 26 — велике військо.
     expect(Object.fromEntries(view.objects.map((o) => [o.id, o.guardEstimate]))).toEqual({
@@ -86,8 +86,10 @@ describe('глобальна карта через сесію гри (MVP_ROADMA
     });
     expect(view.armies.find((a) => a.id === ARMY)?.sizeEstimate).toBeNull();
     expect(view.armies.find((a) => a.id === ARMY)?.stacks).toEqual([{ unitTypeId: 'militia', count: 8, morale: 70 }]);
-    expect(view.reachable.some((c) => c.x === 5 && c.y === 14)).toBe(true);
-    expect(view.reachable.some((c) => c.x === 8 && c.y === 7)).toBe(false);
+    expect(view.reachable.some((c) => c.x === 10 && c.y === 28)).toBe(true);
+    expect(view.reachable.some((c) => c.x === 17 && c.y === 16)).toBe(false);
+    // Кожна досяжна клітина знає, звідки до неї прийшли (для показу шляху).
+    expect(view.reachable.find((c) => c.x === 7 && c.y === 18)?.from).toEqual({ x: 6, y: 18 });
   });
 
   it('стан зі світом проходить JSON round-trip і схему', () => {

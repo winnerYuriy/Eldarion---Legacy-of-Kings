@@ -2,9 +2,10 @@ import type { GameConfigInput } from '../../domain/config/gameConfig';
 
 /** Рух глобальною картою (GAME_BALANCE.md §11, §13). */
 export const world = {
-  baseMovement: 5,
+  // Карта 48 × 36 — удвічі більша за початкову, тож і рух подвоєно: темп місії той самий.
+  baseMovement: 10,
   roadCost: 1,
-  logisticsBonus: 1,
+  logisticsBonus: 2,
   // Приблизний розмір чужих армій (I-23): лісовий табір (6) — невеликий загін,
   // шахта (12) — загін, лігво (26) — велике військо.
   armySizeThresholds: { small: 8, medium: 20 },

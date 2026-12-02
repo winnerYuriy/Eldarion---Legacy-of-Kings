@@ -22,23 +22,23 @@ function code<T>(result: Result<T>) {
 }
 
 describe('карта «Вигнанець» (SCENARIO_01.md §3)', () => {
-  it('24 × 18 клітин, річка з мостом і бродом, дороги', () => {
+  it('48 × 36 клітин, річка з мостом і бродом, дороги', () => {
     const { world } = initial();
-    expect(world.tiles).toHaveLength(24 * 18);
-    expect(tileAt(world, { x: 8, y: 9 })).toEqual({ terrain: 'bridge', road: true });
-    expect(tileAt(world, { x: 8, y: 3 })?.terrain).toBe('ford');
-    expect(tileAt(world, { x: 8, y: 5 })?.terrain).toBe('water');
-    expect(tileAt(world, { x: 14, y: 7 })).toEqual({ terrain: 'hill', road: true });
-    expect(tileAt(world, { x: 20, y: 2 })?.terrain).toBe('mountain');
+    expect(world.tiles).toHaveLength(48 * 36);
+    expect(tileAt(world, { x: 16, y: 18 })).toEqual({ terrain: 'bridge', road: true });
+    expect(tileAt(world, { x: 16, y: 6 })?.terrain).toBe('ford');
+    expect(tileAt(world, { x: 17, y: 10 })?.terrain).toBe('water');
+    expect(tileAt(world, { x: 28, y: 13 })).toEqual({ terrain: 'hill', road: true });
+    expect(tileAt(world, { x: 40, y: 2 })?.terrain).toBe('mountain');
   });
 
   it('стартовий стан: герой із 8 ополченцями у фортеці, охорона на об\'єктах', () => {
     const state = initial();
     const army = findArmy(state, ARMY);
-    expect(army).toMatchObject({ position: { x: 3, y: 9 }, heroId: 'hero-player', movementRemaining: 6 });
+    expect(army).toMatchObject({ position: { x: 6, y: 18 }, heroId: 'hero-player', movementRemaining: 12 });
     expect(army?.unitStacks).toEqual([{ id: 'army-player-stack-1', unitTypeId: 'militia', count: 8, morale: 70 }]);
     expect(state.heroes[0]).toMatchObject({ name: 'Северин', skills: ['tactics', 'logistics', 'management'] });
-    expect(findArmy(state, 'guard-iron_mine')).toMatchObject({ ownerId: 'bandits', stationary: true, position: { x: 14, y: 6 } });
+    expect(findArmy(state, 'guard-iron_mine')).toMatchObject({ ownerId: 'bandits', stationary: true, position: { x: 28, y: 12 } });
     expect(findObject(state.world, 'stone_outcrop')).toMatchObject({ ownerId: null, guardArmyId: null });
   });
 
@@ -65,6 +65,14 @@ describe('вартість руху (GAME_BALANCE.md §11)', () => {
     expect(enterCost(tile, rules)).toBe(cost);
   });
 
+  it('з фортеці досяжні всі обʼєкти карти (без меж руху)', () => {
+    const state = initial();
+    const reach = reachableCells(state.world, { x: 6, y: 18 }, 10_000, rules);
+    for (const object of state.world.objects) {
+      expect(reach.has(object.position.x + ',' + object.position.y), object.id).toBe(true);
+    }
+  });
+
   it('8 сусідів у середині карти, 3 у куті', () => {
     const { world } = initial();
     expect(neighbors(world, { x: 5, y: 5 })).toHaveLength(8);
@@ -73,41 +81,41 @@ describe('вартість руху (GAME_BALANCE.md §11)', () => {
 
   it('Дейкстра знаходить найдешевший шлях дорогою через пагорби', () => {
     const { world } = initial();
-    // Від (14, 9) до шахти (14, 6) дорогою: 3 кроки по 1.
-    const reach = reachableCells(world, { x: 14, y: 9 }, 10, rules);
-    expect(reach.get('14,6')?.cost).toBe(3);
+    // Від (28, 18) до шахти (28, 12) дорогою: 6 кроків по 1.
+    const reach = reachableCells(world, { x: 28, y: 18 }, 20, rules);
+    expect(reach.get('28,12')?.cost).toBe(6);
   });
 });
 
 describe('moveArmy', () => {
   it('рух на досяжну клітину витрачає очки за місцевістю', () => {
-    const outcome = value(moveArmy(initial(), ARMY, { x: 7, y: 9 }, config));
-    expect(outcome.cost).toBe(4);
-    expect(findArmy(outcome.state, ARMY)).toMatchObject({ position: { x: 7, y: 9 }, movementRemaining: 2 });
-    expect(outcome.path.at(-1)).toEqual({ x: 7, y: 9 });
+    const outcome = value(moveArmy(initial(), ARMY, { x: 13, y: 18 }, config));
+    expect(outcome.cost).toBe(7);
+    expect(findArmy(outcome.state, ARMY)).toMatchObject({ position: { x: 13, y: 18 }, movementRemaining: 5 });
+    expect(outcome.path.at(-1)).toEqual({ x: 13, y: 18 });
   });
 
   it('через річку — лише мостом або бродом', () => {
-    // (9, 9) за мостом: 6 кроків по дорозі = 6 очок — рівно запас.
-    const crossed = value(moveArmy(initial(), ARMY, { x: 9, y: 9 }, config));
-    expect(crossed.cost).toBe(6);
-    expect(code(moveArmy(initial(), ARMY, { x: 8, y: 7 }, config))).toBe('TERRAIN_IMPASSABLE');
+    // (18, 18) за мостом: 12 кроків дорогою = 12 очок — рівно запас.
+    const crossed = value(moveArmy(initial(), ARMY, { x: 18, y: 18 }, config));
+    expect(crossed.cost).toBe(12);
+    expect(code(moveArmy(initial(), ARMY, { x: 17, y: 16 }, config))).toBe('TERRAIN_IMPASSABLE');
   });
 
   it('не може піти далі за запас руху й після його вичерпання', () => {
-    expect(code(moveArmy(initial(), ARMY, { x: 12, y: 9 }, config))).toBe('NOT_ENOUGH_MOVEMENT');
-    const tired = value(moveArmy(initial(), ARMY, { x: 9, y: 9 }, config)).state;
+    expect(code(moveArmy(initial(), ARMY, { x: 20, y: 18 }, config))).toBe('NOT_ENOUGH_MOVEMENT');
+    const tired = value(moveArmy(initial(), ARMY, { x: 18, y: 18 }, config)).state;
     expect(findArmy(tired, ARMY)?.movementRemaining).toBe(0);
-    expect(code(moveArmy(tired, ARMY, { x: 10, y: 9 }, config))).toBe('NOT_ENOUGH_MOVEMENT');
+    expect(code(moveArmy(tired, ARMY, { x: 19, y: 18 }, config))).toBe('NOT_ENOUGH_MOVEMENT');
   });
 
   it('гори, межі карти й та сама клітина', () => {
-    expect(code(moveArmy(initial(), ARMY, { x: 30, y: 9 }, config))).toBe('OUT_OF_BOUNDS');
-    expect(code(moveArmy(initial(), ARMY, { x: 3, y: 9 }, config))).toBe('ALREADY_THERE');
+    expect(code(moveArmy(initial(), ARMY, { x: 60, y: 18 }, config))).toBe('OUT_OF_BOUNDS');
+    expect(code(moveArmy(initial(), ARMY, { x: 6, y: 18 }, config))).toBe('ALREADY_THERE');
   });
 
   it('неохоронюване кам\'яне джерело захоплюється, коли армія стає на клітину', () => {
-    const outcome = value(moveArmy(initial(), ARMY, { x: 5, y: 14 }, config));
+    const outcome = value(moveArmy(initial(), ARMY, { x: 10, y: 28 }, config));
     expect(outcome.capturedObjectId).toBe('stone_outcrop');
     expect(findObject(outcome.state.world, 'stone_outcrop')?.ownerId).toBe('player');
   });
@@ -116,17 +124,17 @@ describe('moveArmy', () => {
     const state = initial();
     const nearMine = {
       ...state,
-      armies: state.armies.map((a) => (a.id === ARMY ? { ...a, position: { x: 14, y: 8 } } : a)),
+      armies: state.armies.map((a) => (a.id === ARMY ? { ...a, position: { x: 28, y: 14 } } : a)),
     };
-    const result = moveArmy(nearMine, ARMY, { x: 14, y: 6 }, config);
+    const result = moveArmy(nearMine, ARMY, { x: 28, y: 12 }, config);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.errors[0]).toEqual({ code: 'BATTLE_REQUIRED', details: { armyId: 'guard-iron_mine', objectId: 'iron_mine' } });
     // Шлях повз охорону не проходить крізь її клітину.
-    expect(reachableForArmy(nearMine, ARMY, config).has('14,6')).toBe(false);
+    expect(reachableForArmy(nearMine, ARMY, config).has('28,12')).toBe(false);
   });
 
   it('охорона не рухається', () => {
-    expect(code(moveArmy(initial(), 'guard-iron_mine', { x: 14, y: 7 }, config))).toBe('ARMY_STATIONARY');
+    expect(code(moveArmy(initial(), 'guard-iron_mine', { x: 28, y: 13 }, config))).toBe('ARMY_STATIONARY');
   });
 });
 

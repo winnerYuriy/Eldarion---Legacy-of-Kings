@@ -164,6 +164,12 @@ export const strings = {
 
   map: {
     canvasLabel: 'Глобальна карта: клацніть на підсвічену клітину, щоб перемістити армію героя',
+    loading: 'Малюємо карту…',
+    toHero: 'До героя',
+    toHeroHint: 'Показати героя (клавіша H)',
+    minimap: 'Мінімапа: клацніть, щоб перейти до місця на карті',
+    minimapTitle: 'Мапа краю',
+    controlsHint: 'Тягніть карту мишею або гортайте колесом; стрілки — огляд, H — до героя.',
     heroTitle: 'Герой',
     movement: 'Запас руху',
     army: 'Армія',
@@ -172,7 +178,7 @@ export const strings = {
     skills: { tactics: 'Тактика', logistics: 'Логістика', management: 'Управління' } as Record<string, string>,
     skillHints: {
       tactics: '+10% шкоди загонів',
-      logistics: '+1 очко руху',
+      logistics: '+2 очки руху',
       management: '+10% золота ратуші',
     } as Record<string, string>,
     cellTitle: 'Клітина',

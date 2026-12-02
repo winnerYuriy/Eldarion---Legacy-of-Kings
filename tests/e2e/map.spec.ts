@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { menuItem, openMainMenu, trackErrors } from './helpers';
 
+const MAP_W = 48;
+const MAP_H = 36;
+
 async function startCampaign(page: Page, heroName?: string) {
   await openMainMenu(page);
   await menuItem(page, 'Нова гра').click();
@@ -9,20 +12,40 @@ async function startCampaign(page: Page, heroName?: string) {
   }
   await page.getByRole('button', { name: 'Почати кампанію' }).click();
   await expect(page.getByRole('heading', { name: 'Кампанія «Вигнанець»' })).toBeVisible();
+  await expect(canvas(page)).toHaveAttribute('data-ready', 'true', { timeout: 15_000 });
 }
 
 const canvas = (page: Page) => page.getByRole('img', { name: /Глобальна карта/ });
+const minimap = (page: Page) => page.locator('canvas.minimap');
 
-/** Точка в центрі клітини карти (координати рендерер віддає через data-атрибути). */
-async function cellPoint(page: Page, x: number, y: number) {
+async function camera(page: Page) {
   const element = canvas(page);
-  await expect(element).toHaveAttribute('data-cell', /\d+/);
-  const [cell, ox, oy] = await Promise.all([
-    element.getAttribute('data-cell'),
-    element.getAttribute('data-offset-x'),
-    element.getAttribute('data-offset-y'),
+  const [tile, camX, camY] = await Promise.all([
+    element.getAttribute('data-tile'),
+    element.getAttribute('data-cam-x'),
+    element.getAttribute('data-cam-y'),
   ]);
-  return { x: Number(ox) + (x + 0.5) * Number(cell), y: Number(oy) + (y + 0.5) * Number(cell) };
+  return { T: Number(tile), x: Number(camX), y: Number(camY) };
+}
+
+/** Центрує камеру на клітині кліком по мінімапі (як гравець). */
+async function centerOn(page: Page, x: number, y: number) {
+  const box = (await minimap(page).boundingBox())!;
+  await minimap(page).click({ position: { x: ((x + 0.5) / MAP_W) * box.width, y: ((y + 0.5) / MAP_H) * box.height } });
+}
+
+/** Точка клітини на полотні; якщо клітина поза видимою областю — спершу наводимо камеру. */
+async function cellPoint(page: Page, x: number, y: number) {
+  const box = (await canvas(page).boundingBox())!;
+  let cam = await camera(page);
+  let point = { x: x * cam.T + cam.T / 2 - cam.x, y: y * cam.T + cam.T / 2 - cam.y };
+  const inside = (p: { x: number; y: number }) => p.x > 8 && p.y > 8 && p.x < box.width - 8 && p.y < box.height - 8;
+  if (!inside(point)) {
+    await centerOn(page, x, y);
+    cam = await camera(page);
+    point = { x: x * cam.T + cam.T / 2 - cam.x, y: y * cam.T + cam.T / 2 - cam.y };
+  }
+  return point;
 }
 
 async function clickCell(page: Page, x: number, y: number) {
@@ -36,7 +59,7 @@ async function hoverCell(page: Page, x: number, y: number) {
 const heroPanel = (page: Page) => page.locator('[data-panel=hero]');
 const cellPanel = (page: Page) => page.locator('[data-panel=cell]');
 
-test.describe('глобальна карта (Етап 4)', () => {
+test.describe('глобальна карта 48 × 36 (Етап 4)', () => {
   let errors: string[];
 
   test.beforeEach(async ({ page }) => {
@@ -63,47 +86,78 @@ test.describe('глобальна карта (Етап 4)', () => {
     await expect(page.getByRole('button', { name: 'Почати кампанію' })).toBeEnabled();
   });
 
-  test('карта відкривається першою; герой із запасом руху 6', async ({ page }) => {
+  test('карта відкривається першою з центром на герої; рух 12', async ({ page }) => {
     await startCampaign(page);
     await expect(page.getByRole('tab', { name: /Карта/ })).toHaveAttribute('aria-selected', 'true');
-    await expect(canvas(page)).toBeVisible();
     await expect(heroPanel(page)).toContainText('Северин');
-    await expect(heroPanel(page)).toContainText('6/6');
+    await expect(heroPanel(page)).toContainText('12/12');
     await expect(heroPanel(page)).toContainText('Ополченці: 8');
+    // Герой (6, 18) — у видимій частині карти.
+    const cam = await camera(page);
+    const box = (await canvas(page).boundingBox())!;
+    const heroX = 6 * cam.T + cam.T / 2 - cam.x;
+    const heroY = 18 * cam.T + cam.T / 2 - cam.y;
+    expect(heroX).toBeGreaterThan(0);
+    expect(heroX).toBeLessThan(box.width);
+    expect(heroY).toBeGreaterThan(0);
+    expect(heroY).toBeLessThan(box.height);
   });
 
   test('рух до кам\'яного джерела захоплює його; новий хід відновлює рух', async ({ page }) => {
     await startCampaign(page);
-    await hoverCell(page, 5, 14);
+    await hoverCell(page, 10, 28);
     await expect(cellPanel(page)).toContainText("Кам'яне джерело · нічий");
-    await expect(cellPanel(page)).toContainText('Клацніть, щоб піти сюди (5)');
+    await expect(cellPanel(page)).toContainText('Клацніть, щоб піти сюди (10)');
 
-    await clickCell(page, 5, 14);
-    await expect(heroPanel(page)).toContainText('1/6');
-    await hoverCell(page, 5, 14);
+    await clickCell(page, 10, 28);
+    await expect(heroPanel(page)).toContainText('2/12');
+    await hoverCell(page, 10, 28);
     await expect(cellPanel(page)).toContainText("Кам'яне джерело · ваш");
 
     await page.getByRole('button', { name: 'Завершити хід' }).click();
-    await expect(heroPanel(page)).toContainText('6/6');
+    await expect(heroPanel(page)).toContainText('12/12');
     await expect(page.locator('[data-panel=turn-report]')).toContainText('🪨 +7');
   });
 
   test('далека клітина недосяжна, річка непрохідна', async ({ page }) => {
     await startCampaign(page);
-    await hoverCell(page, 12, 9);
+    await hoverCell(page, 20, 18);
     await expect(cellPanel(page)).toContainText('Не вистачає очок руху цього ходу');
-    await clickCell(page, 8, 6);
+    await clickCell(page, 17, 16);
     await expect(page.getByRole('alert')).toContainText('Сюди не пройти');
-    await expect(heroPanel(page)).toContainText('6/6');
+    await expect(heroPanel(page)).toContainText('12/12');
   });
 
   test('ворожа охорона показує лише приблизний розмір', async ({ page }) => {
     await startCampaign(page);
-    await hoverCell(page, 14, 6);
+    await hoverCell(page, 28, 12);
     await expect(cellPanel(page)).toContainText('Залізна шахта · розбійники');
     await expect(cellPanel(page)).toContainText('Охорона: загін');
-    await hoverCell(page, 20, 12);
+    await hoverCell(page, 40, 24);
     await expect(cellPanel(page)).toContainText('Охорона: велике військо');
+  });
+
+  test('камера: перетягування не рухає героя, мінімапа й «До героя» переводять огляд', async ({ page }) => {
+    await startCampaign(page);
+    const before = await camera(page);
+    const box = (await canvas(page).boundingBox())!;
+    await page.mouse.move(box.x + 300, box.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 150, box.y + 150, { steps: 6 });
+    await page.mouse.up();
+    const dragged = await camera(page);
+    expect(dragged.x).toBeGreaterThan(before.x);
+    expect(dragged.y).toBeGreaterThan(before.y);
+    await expect(heroPanel(page)).toContainText('12/12');
+
+    await centerOn(page, 44, 4);
+    const far = await camera(page);
+    expect(far.x).toBeGreaterThan(dragged.x);
+
+    await page.getByRole('button', { name: /До героя/ }).click();
+    const back = await camera(page);
+    expect(Math.abs(back.x - before.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(back.y - before.y)).toBeLessThanOrEqual(1);
   });
 
   test('вкладки перемикаються між картою й поселенням', async ({ page }) => {

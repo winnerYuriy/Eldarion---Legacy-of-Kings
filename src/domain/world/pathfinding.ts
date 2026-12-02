@@ -24,7 +24,7 @@ export function reachableCells(
   const frontier: ReachableCell[] = [{ position: start, cost: 0, previous: null }];
 
   while (frontier.length > 0) {
-    // Карта мала (24 × 18), тож проста черга з сортуванням достатня.
+    // Карта невелика (48 × 36 = 1728 клітин), тож проста черга з сортуванням достатня.
     frontier.sort((a, b) => a.cost - b.cost);
     const current = frontier.shift();
     if (!current) break;

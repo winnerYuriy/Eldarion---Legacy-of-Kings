@@ -9,7 +9,7 @@ export const startingSettlement = {
   id: 'fort_ashford',
   ownerId: 'player',
   name: 'Ешфорд',
-  position: { x: 3, y: 9 },
+  position: { x: 6, y: 18 },
   tier: 1,
   resources: { gold: 500, wood: 100, stone: 60, iron: 35, food: 180 },
   civilians: 40,

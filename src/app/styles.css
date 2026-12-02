@@ -1207,6 +1207,7 @@ kbd {
 }
 
 .map-canvas-wrap {
+  position: relative;
   min-height: 0;
   overflow: hidden;
   border: 1px solid var(--c-border-soft);
@@ -1216,7 +1217,46 @@ kbd {
 
 .map-canvas {
   display: block;
+  cursor: grab;
+  touch-action: none;
+}
+
+.map-canvas:active {
+  cursor: grabbing;
+}
+
+.map-canvas:focus-visible {
+  outline: 2px solid var(--c-gold-bright);
+  outline-offset: -2px;
+}
+
+.map-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-family: var(--font-display);
+  color: var(--c-gold);
+  pointer-events: none;
+}
+
+.map-toolbar {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  display: flex;
+  gap: 0.4rem;
+}
+
+.minimap {
+  display: block;
+  width: 100%;
+  margin-bottom: 0.5rem;
+  border: 1px solid var(--c-border-soft);
+  border-radius: 6px;
   cursor: pointer;
+  touch-action: none;
 }
 
 .map-side {
