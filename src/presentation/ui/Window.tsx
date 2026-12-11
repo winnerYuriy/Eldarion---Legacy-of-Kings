@@ -32,6 +32,14 @@ export function Window({ title, onClose, children, footer, size = 'medium', name
     return () => previouslyFocused?.focus();
   }, []);
 
+  // Кнопка, на якій був фокус, могла стати вимкненою після дії (наприклад, «Покращити»):
+  // тоді фокус лишається на вимкненій кнопці або падає на сторінку, і Esc та Tab перестають
+  // працювати. Повертаємо його у вікно.
+  useEffect(() => {
+    const active = document.activeElement;
+    if (active === document.body || (active instanceof HTMLButtonElement && active.disabled)) dialogRef.current?.focus();
+  });
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape') {
       event.stopPropagation();

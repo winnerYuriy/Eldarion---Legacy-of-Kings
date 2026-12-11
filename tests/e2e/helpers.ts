@@ -82,3 +82,8 @@ export async function reloadWithAutosave(page: Page, change: (state: Record<stri
   await page.getByRole('dialog', { name: 'Продовжити' }).locator('[data-slot=auto]').getByRole('button', { name: 'Завантажити' }).click();
   await expect(page.getByRole('img', { name: /Глобальна карта/ })).toHaveAttribute('data-ready', 'true', { timeout: 15_000 });
 }
+
+/** Клік на ділянку мальованого села (специфікація §8) — відкриває її вікно. */
+export async function openPlot(page: Page, slotId: string) {
+  await page.locator(`[data-slot=${slotId}]`).click();
+}

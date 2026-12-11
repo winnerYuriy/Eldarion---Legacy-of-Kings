@@ -21,7 +21,7 @@ function blockedReason(option: BuildOptionView): string | null {
 
 export function BuildWindow({ slotIndex, options, onBuild, onClose }: BuildWindowProps) {
   return (
-    <Window name="build" title={`${t.buildTitle} · ${t.slot} ${slotIndex}`} onClose={onClose} size="large">
+    <Window name="build" title={`${t.buildTitle} · ${t.plot} ${slotIndex}`} onClose={onClose} size="large">
       <ul className="build-list">
         {options.map((option) => {
           const reason = blockedReason(option);

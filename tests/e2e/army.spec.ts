@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { menuItem, openMainMenu, trackErrors, closeMissionEvents, endTurnClosingEvents } from './helpers';
+import { menuItem, openMainMenu, trackErrors, closeMissionEvents, endTurnClosingEvents, openPlot } from './helpers';
 
 const slot = (page: Page, id: string) => page.locator(`[data-slot=${id}]`);
 const resource = (page: Page, type: string) => page.locator(`[data-resource=${type}] .resource__amount`);
@@ -15,10 +15,10 @@ async function campaignWithBarracks(page: Page) {
   await closeMissionEvents(page);
   await expect(page.getByRole('heading', { name: 'Кампанія «Вигнанець»' })).toBeVisible();
   await page.getByRole('tab', { name: /Поселення/ }).click();
-  await slot(page, 'slot-5').getByRole('button', { name: 'Будувати' }).click();
+  await openPlot(page, 'slot-5');
   await page.getByRole('dialog', { name: /Будівництво/ }).getByRole('button', { name: 'Будувати: Казарма' }).click();
   for (let i = 0; i < 3; i++) await endTurn(page);
-  await expect(slot(page, 'slot-5')).toHaveAccessibleName('Слот 5: Казарма');
+  await expect(slot(page, 'slot-5')).toHaveAccessibleName('Ділянка 5: Казарма, рівень I');
 }
 
 test.describe('військо й найм (Етап 5)', () => {
@@ -38,7 +38,8 @@ test.describe('військо й найм (Етап 5)', () => {
     const gold = Number(await resource(page, 'gold').textContent());
     const population = Number(await resource(page, 'population').textContent());
 
-    await slot(page, 'slot-5').getByRole('button', { name: 'Відкрити: Казарма' }).click();
+    await openPlot(page, 'slot-5');
+    await page.getByRole('button', { name: 'Відкрити: Казарма' }).click();
     const militia = barracksWindow(page).locator('[data-unit=militia]');
     await militia.getByRole('button', { name: 'Більше: Ополченці' }).click();
     await militia.getByRole('button', { name: 'Найняти: Ополченці' }).click();
@@ -70,7 +71,8 @@ test.describe('військо й найм (Етап 5)', () => {
 
   test('найм чекає в черзі казарми після списів; знесення попереджає про замовлення', async ({ page }) => {
     await campaignWithBarracks(page);
-    await slot(page, 'slot-5').getByRole('button', { name: 'Відкрити: Казарма' }).click();
+    await openPlot(page, 'slot-5');
+    await page.getByRole('button', { name: 'Відкрити: Казарма' }).click();
     const spear = barracksWindow(page).locator('[data-recipe=spear]');
     await spear.getByRole('spinbutton').fill('4');
     await spear.getByRole('button', { name: "Замовити: Дерев'яний спис" }).click();
@@ -81,7 +83,8 @@ test.describe('військо й найм (Етап 5)', () => {
     await barracksWindow(page).getByRole('button', { name: 'Закрити' }).click();
     await expect(armyPanel(page)).toContainText('У черзі казарми: Ополченці 5 (⏳ 3)');
 
-    await slot(page, 'slot-5').getByRole('button', { name: 'Знести: Казарма' }).click();
+    await openPlot(page, 'slot-5');
+    await page.getByRole('button', { name: 'Знести: Казарма' }).click();
     const demolish = page.getByRole('dialog', { name: 'Знести будівлю?' });
     await expect(demolish.locator('[data-warning=orders]')).toContainText('Замовлень у черзі: 2');
     await demolish.getByRole('button', { name: 'Скасувати' }).click();
@@ -89,7 +92,8 @@ test.describe('військо й найм (Етап 5)', () => {
 
   test('списи в казармі: замовлення, черга й готові предмети на складі', async ({ page }) => {
     await campaignWithBarracks(page);
-    await slot(page, 'slot-5').getByRole('button', { name: 'Відкрити: Казарма' }).click();
+    await openPlot(page, 'slot-5');
+    await page.getByRole('button', { name: 'Відкрити: Казарма' }).click();
     const spear = barracksWindow(page).locator('[data-recipe=spear]');
     await spear.getByRole('spinbutton').fill('4');
     await expect(spear.getByRole('button', { name: "Замовити: Дерев'яний спис" })).toContainText('⏳ 2');

@@ -1,4 +1,5 @@
 import { strings } from '../../config/content/strings.uk';
+import type { SlotView } from '../../application/queries/settlementView';
 import type { ResourceBundle, ResourceType } from '../../domain/economy/resources';
 import type { DomainError } from '../../domain/shared/errors';
 
@@ -37,10 +38,6 @@ export function plural(count: number, one: string, few: string, many: string): s
   return many;
 }
 
-export function turnsLeftText(count: number): string {
-  return `${plural(count, 'лишився', 'лишилося', 'лишилося')} ${count} ${plural(count, 'хід', 'ходи', 'ходів')}`;
-}
-
 export function buildingName(definitionId: string): string {
   return strings.buildings[definitionId]?.name ?? definitionId;
 }
@@ -60,3 +57,19 @@ export function errorMessage(errors: readonly DomainError[]): string {
   }
   return base;
 }
+
+/** Римський рівень будівлі: I, II, III. */
+export function levelName(level: number): string {
+  return strings.settlement.levelNames[level] ?? String(level);
+}
+
+/** Підпис ділянки для читачів екрана: номер, стан або будівля з рівнем і працівниками. */
+export function plotLabel(slot: SlotView): string {
+  const prefix = `${strings.settlement.plot} ${slot.index}`;
+  if (slot.state === 'locked') return `${prefix}: ${strings.settlement.lockedSlot}`;
+  if (!slot.building) return `${prefix}: ${strings.settlement.emptySlot}`;
+  const building = slot.building;
+  const workers = building.maxWorkers > 0 ? `, ${strings.settlement.plotWorkers} ${building.workers}/${building.maxWorkers}` : '';
+  return `${prefix}: ${buildingName(building.definitionId)}, ${strings.settlement.plotLevel} ${levelName(building.level)}${workers}`;
+}
+

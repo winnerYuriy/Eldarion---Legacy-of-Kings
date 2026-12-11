@@ -101,3 +101,15 @@ export function unitArtUrl(unitTypeId: string, ownerId?: string): string | null 
   const id = `${(ownerId && OWNER_ART_PREFIX[ownerId]) ?? ''}${unitTypeId}`;
   return UNIT_ART.has(id) ? `${base}assets/images/units/${id}.webp` : null;
 }
+
+/**
+ * Картинки мальованого села (специфікація §8, `docs/ART_PROMPTS.md` §6.7):
+ * `public/assets/images/settlement/<ключ>.webp`. Ключі: `village_bg`, `plot_empty`,
+ * `plot_locked`, `<buildingId>_<рівень>` (ратуша — рівень фортеці). Ключ, якого тут
+ * немає, показується заглушкою — без запиту до сервера.
+ */
+export const SETTLEMENT_ART: ReadonlySet<string> = new Set<string>();
+
+export function settlementArtUrl(key: string, available: ReadonlySet<string> = SETTLEMENT_ART): string | null {
+  return available.has(key) ? `${base}assets/images/settlement/${key}.webp` : null;
+}
