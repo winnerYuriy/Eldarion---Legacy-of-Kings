@@ -30,7 +30,10 @@ export const buildingInstanceSchema = z.object({
 });
 export type BuildingInstance = z.infer<typeof buildingInstanceSchema>;
 
-/** Завдання будівельної черги (GAME_BALANCE.md §5.2). Логіка — Етап 3. */
+/**
+ * Завдання колишньої будівельної черги. Будівництво тепер миттєве (I-28): черга
+ * лишилася в схемі лише для старих збережень — її добудовує `finishQueuedConstruction`.
+ */
 export const constructionTaskSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('build'), buildingId: idSchema, turnsRemaining: nonNegativeIntSchema }),
   z.object({ kind: z.literal('unlockSlot'), slotId: idSchema, turnsRemaining: nonNegativeIntSchema }),
@@ -89,7 +92,10 @@ export const settlementSchema = z.object({
   buildings: z.array(buildingInstanceSchema),
   /** Скільки слотів відкрито за ресурси на поточному рівні (GAME_BALANCE.md §4.1). */
   slotUnlocksThisTier: nonNegativeIntSchema,
-  constructionQueue: z.array(constructionTaskSchema).max(3),
+  /** Лише старі збереження (I-28); у новій грі завжди порожня. */
+  constructionQueue: z.array(constructionTaskSchema).default([]),
+  /** Будівельну дію цього ходу вже використано: одна на хід (I-28). */
+  builtThisTurn: z.boolean().default(false),
   /** Черги казарми й кузні: спорядження й найм (GAME_BALANCE.md §7.1, §8.1; I-25). */
   orderQueue: z.array(workshopOrderSchema).default([]),
   /** Обсяг торгівлі на ринку за поточний хід (GAME_BALANCE.md §5.4). */

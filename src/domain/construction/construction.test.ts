@@ -7,10 +7,9 @@ import { checkSettlementInvariants } from '../settlement/invariants';
 import type { Settlement } from '../settlement/settlement';
 import type { Result } from '../shared/result';
 import {
+  constructBuilding,
   demolishBuilding,
-  progressConstruction,
   slotUnlockCost,
-  startConstruction,
   unlockSlot,
   upgradeRequirements,
   upgradeSettlement,
@@ -32,101 +31,66 @@ function rich(settlement: Settlement): Settlement {
   return { ...settlement, resources: { gold: 1000, wood: 300, stone: 300, iron: 200, food: 200 } };
 }
 
-/** Прокручує чергу n разів. */
-function advance(settlement: Settlement, turns: number): Settlement {
-  let current = settlement;
-  for (let i = 0; i < turns; i++) current = progressConstruction(current, config).settlement;
-  return current;
-}
+/** Новий хід: будівельна дія знову доступна (скидання робить endPlayerTurn). */
+const nextTurn = (settlement: Settlement): Settlement => ({ ...settlement, builtThisTurn: false });
 
-describe('startConstruction (GAME_BALANCE.md §5, §5.2)', () => {
-  it('ставить казарму в чергу: списує вартість, резервує слот', () => {
+describe('constructBuilding — миттєве будівництво (I-28)', () => {
+  it('казарма одразу активна, ресурси списані, хід використано', () => {
     const before = start();
-    const after = value(startConstruction(before, 'slot-5', 'barracks', 'bld-1', config));
-
+    const after = value(constructBuilding(before, 'slot-5', 'barracks', 'bld-1', config));
     expect(after.resources).toEqual({ gold: 360, wood: 50, stone: 50, iron: 35, food: 180 });
     expect(after.slots[4]?.buildingId).toBe('bld-1');
     expect(after.buildings.at(-1)).toEqual({
-      id: 'bld-1', definitionId: 'barracks', slotId: 'slot-5', status: 'constructing', turnsRemaining: 3,
+      id: 'bld-1', definitionId: 'barracks', slotId: 'slot-5', status: 'active', turnsRemaining: 0,
     });
-    expect(after.constructionQueue).toEqual([{ kind: 'build', buildingId: 'bld-1', turnsRemaining: 3 }]);
+    expect(after.builtThisTurn).toBe(true);
     expect(checkSettlementInvariants(after, config)).toEqual([]);
     expect(before.resources.gold).toBe(500);
   });
 
-  it('не починає без ресурсів і нічого не списує', () => {
+  it('друге будівництво цього ходу — ALREADY_BUILT_THIS_TURN; наступного ходу — можна', () => {
+    let s = rich(start());
+    s = { ...s, slots: s.slots.map((slot) => ({ ...slot, unlocked: true })) };
+    const once = value(constructBuilding(s, 'slot-5', 'warehouse', 'bld-1', config));
+    expect(errorCode(constructBuilding(once, 'slot-6', 'farm', 'bld-2', config))).toBe('ALREADY_BUILT_THIS_TURN');
+    expect(constructBuilding(nextTurn(once), 'slot-6', 'farm', 'bld-2', config).ok).toBe(true);
+  });
+
+  it('невдала спроба нічого не списує й не витрачає хід', () => {
     const poor = { ...start(), resources: { ...start().resources, wood: 49 } };
-    const result = startConstruction(poor, 'slot-5', 'barracks', 'bld-1', config);
+    const result = constructBuilding(poor, 'slot-5', 'barracks', 'bld-1', config);
     expect(errorCode(result)).toBe('INSUFFICIENT_RESOURCES');
+    expect(errorCode(constructBuilding(start(), 'slot-2', 'barracks', 'bld-1', config))).toBe('SLOT_OCCUPIED');
+    expect(value(constructBuilding(start(), 'slot-5', 'barracks', 'bld-1', config)).builtThisTurn).toBe(true);
   });
 
   it('зайнятий, заблокований і невідомий слот недоступні', () => {
-    expect(errorCode(startConstruction(start(), 'slot-2', 'barracks', 'bld-1', config))).toBe('SLOT_OCCUPIED');
-    expect(errorCode(startConstruction(start(), 'slot-6', 'barracks', 'bld-1', config))).toBe('SLOT_LOCKED');
-    expect(errorCode(startConstruction(start(), 'slot-99', 'barracks', 'bld-1', config))).toBe('SLOT_NOT_FOUND');
+    expect(errorCode(constructBuilding(start(), 'slot-2', 'barracks', 'bld-1', config))).toBe('SLOT_OCCUPIED');
+    expect(errorCode(constructBuilding(start(), 'slot-6', 'barracks', 'bld-1', config))).toBe('SLOT_LOCKED');
+    expect(errorCode(constructBuilding(start(), 'slot-99', 'barracks', 'bld-1', config))).toBe('SLOT_NOT_FOUND');
   });
 
   it('будівлі рівня II недоступні на рівні I', () => {
-    expect(errorCode(startConstruction(rich(start()), 'slot-5', 'forge', 'bld-1', config))).toBe('TIER_TOO_LOW');
+    expect(errorCode(constructBuilding(rich(start()), 'slot-5', 'forge', 'bld-1', config))).toBe('TIER_TOO_LOW');
   });
 
-  it('другу ратушу збудувати не можна', () => {
-    expect(errorCode(startConstruction(rich(start()), 'slot-5', 'town_hall', 'bld-1', config))).toBe(
-      'BUILDING_LIMIT_REACHED',
-    );
+  it('ратушу не будують', () => {
+    expect(errorCode(constructBuilding(rich(start()), 'slot-5', 'town_hall', 'bld-1', config))).toBe('BUILDING_NOT_BUILDABLE');
   });
 
-  it('казарма — одна на поселення, навіть якщо перша ще будується (I-22)', () => {
+  it('казарма — одна на поселення (I-22); ферм можна кілька', () => {
     let s = rich(start());
     s = { ...s, slots: s.slots.map((slot) => ({ ...slot, unlocked: true })) };
-    s = value(startConstruction(s, 'slot-5', 'barracks', 'bld-1', config));
-    expect(errorCode(startConstruction(s, 'slot-6', 'barracks', 'bld-2', config))).toBe('BUILDING_LIMIT_REACHED');
-    // Ферм можна кілька.
-    expect(startConstruction(s, 'slot-6', 'farm', 'bld-2', config).ok).toBe(true);
+    s = nextTurn(value(constructBuilding(s, 'slot-5', 'barracks', 'bld-1', config)));
+    expect(errorCode(constructBuilding(s, 'slot-6', 'barracks', 'bld-2', config))).toBe('BUILDING_LIMIT_REACHED');
+    expect(constructBuilding(s, 'slot-6', 'farm', 'bld-2', config).ok).toBe(true);
   });
 
-  it('черга вміщує не більше 3 завдань', () => {
-    let s = rich(start());
-    s = { ...s, slots: s.slots.map((slot) => ({ ...slot, unlocked: true })) };
-    s = value(startConstruction(s, 'slot-5', 'warehouse', 'bld-1', config));
-    s = value(startConstruction(s, 'slot-6', 'warehouse', 'bld-2', config));
-    s = value(startConstruction(s, 'slot-7', 'warehouse', 'bld-3', config));
-    expect(errorCode(startConstruction(s, 'slot-8', 'warehouse', 'bld-4', config))).toBe('QUEUE_FULL');
-  });
-});
-
-describe('progressConstruction', () => {
-  it('споруда активується після завершення часу', () => {
-    const queued = value(startConstruction(start(), 'slot-5', 'barracks', 'bld-1', config));
-    const afterTwo = advance(queued, 2);
-    expect(afterTwo.buildings.at(-1)).toMatchObject({ status: 'constructing', turnsRemaining: 1 });
-    expect(checkSettlementInvariants(afterTwo, config)).toEqual([]);
-
-    const progress = progressConstruction(afterTwo, config);
-    expect(progress.completed).toEqual([{ kind: 'build', buildingId: 'bld-1', turnsRemaining: 0 }]);
-    expect(progress.settlement.buildings.at(-1)).toMatchObject({ status: 'active', turnsRemaining: 0 });
-    expect(progress.settlement.constructionQueue).toEqual([]);
-    expect(checkSettlementInvariants(progress.settlement, config)).toEqual([]);
-  });
-
-  it('відлічується лише перше завдання; наступне починається з наступного ходу', () => {
-    let s = rich(start());
-    s = { ...s, slots: s.slots.map((slot) => ({ ...slot, unlocked: true })) };
-    s = value(startConstruction(s, 'slot-5', 'warehouse', 'bld-1', config)); // 1 хід
-    s = value(startConstruction(s, 'slot-6', 'farm', 'bld-2', config)); // 2 ходи
-
-    s = advance(s, 1);
-    expect(s.buildings.find((b) => b.id === 'bld-1')?.status).toBe('active');
-    expect(s.constructionQueue).toEqual([{ kind: 'build', buildingId: 'bld-2', turnsRemaining: 2 }]);
-
-    s = advance(s, 2);
-    expect(s.buildings.find((b) => b.id === 'bld-2')?.status).toBe('active');
-    expect(checkSettlementInvariants(s, config)).toEqual([]);
-  });
-
-  it('порожня черга нічого не змінює', () => {
-    const s = start();
-    expect(progressConstruction(s, config)).toEqual({ settlement: s, completed: [] });
+  it('знесення після будівництва дозволене, але нова будівля цього ходу — ні', () => {
+    const built = value(constructBuilding(rich(start()), 'slot-5', 'warehouse', 'bld-1', config));
+    const freed = value(demolishBuilding(built, 'bld-1', config)).settlement;
+    expect(freed.builtThisTurn).toBe(true);
+    expect(errorCode(constructBuilding(freed, 'slot-5', 'farm', 'bld-2', config))).toBe('ALREADY_BUILT_THIS_TURN');
   });
 });
 
@@ -138,21 +102,19 @@ describe('відкриття слотів (GAME_BALANCE.md §4.1)', () => {
     expect(slotUnlockCost({ ...s, slotUnlocksThisTier: 2 }, config)).toEqual({ gold: 135, wood: 45 });
   });
 
-  it('ставить відкриття в чергу, списує вартість, слот відкривається за 1 хід', () => {
-    const queued = value(unlockSlot(start(), 'slot-6', config));
-    expect(queued.resources).toMatchObject({ gold: 440, wood: 80 });
-    expect(queued.slotUnlocksThisTier).toBe(1);
-    expect(checkSettlementInvariants(queued, config)).toEqual([]);
-
-    const done = advance(queued, 1);
-    expect(done.slots[5]?.unlocked).toBe(true);
-    expect(checkSettlementInvariants(done, config)).toEqual([]);
+  it('ділянка одразу відкрита, ціна наступної зростає, хід використано', () => {
+    const after = value(unlockSlot(start(), 'slot-6', config));
+    expect(after.resources).toMatchObject({ gold: 440, wood: 80 });
+    expect(after.slots[5]?.unlocked).toBe(true);
+    expect(after.slotUnlocksThisTier).toBe(1);
+    expect(after.builtThisTurn).toBe(true);
+    expect(errorCode(unlockSlot(rich(after), 'slot-7', config))).toBe('ALREADY_BUILT_THIS_TURN');
+    expect(checkSettlementInvariants(after, config)).toEqual([]);
   });
 
-  it('відкритий слот і повторне відкриття того самого слота відхиляються', () => {
+  it('відкритий слот відхиляється й хід не витрачає', () => {
     expect(errorCode(unlockSlot(start(), 'slot-5', config))).toBe('SLOT_NOT_LOCKED');
-    const queued = value(unlockSlot(start(), 'slot-6', config));
-    expect(errorCode(unlockSlot(queued, 'slot-6', config))).toBe('SLOT_UNLOCK_ALREADY_QUEUED');
+    expect(errorCode(unlockSlot(start(), 'slot-99', config))).toBe('SLOT_NOT_FOUND');
   });
 });
 
@@ -178,10 +140,8 @@ describe('демонтаж (GAME_BALANCE.md §4.2)', () => {
     expect(outcome.overflow).toEqual({ wood: 7 });
   });
 
-  it('ратушу й споруду, що будується, демонтувати не можна', () => {
+  it('ратушу демонтувати не можна', () => {
     expect(errorCode(demolishBuilding(start(), 'building-1', config))).toBe('BUILDING_NOT_DEMOLISHABLE');
-    const queued = value(startConstruction(start(), 'slot-5', 'barracks', 'bld-1', config));
-    expect(errorCode(demolishBuilding(queued, 'bld-1', config))).toBe('BUILDING_NOT_ACTIVE');
     expect(errorCode(demolishBuilding(start(), 'nope', config))).toBe('BUILDING_NOT_FOUND');
   });
 });
@@ -190,38 +150,33 @@ describe('підвищення рівня I → II (GAME_BALANCE.md §6)', () =>
   it('без казарми вимоги не виконано', () => {
     const requirements = upgradeRequirements(rich(start()), config);
     expect(requirements).toMatchObject({ targetTier: 2, activeBuildings: 4, minActiveBuildings: 4, missingBuildingIds: ['barracks'] });
+    expect(requirements).not.toHaveProperty('time');
     expect(errorCode(upgradeSettlement(rich(start()), config))).toBe('UPGRADE_REQUIREMENTS_NOT_MET');
   });
 
-  it('з казармою: списує вартість, через 4 ходи рівень II, 10 слотів, 7 відкритих', () => {
+  it('з казармою: рівень II одразу, 10 слотів, 7 відкритих; розчистка цього ж ходу — ні', () => {
     const ready = withActiveBuilding(rich(start()), 'barracks');
-    const queued = value(upgradeSettlement(ready, config));
-    expect(queued.resources).toMatchObject({ gold: 750, wood: 200, stone: 220, iron: 180 });
-    expect(errorCode(upgradeSettlement(queued, config))).toBe('UPGRADE_ALREADY_QUEUED');
-
-    const done = advance(queued, 4);
+    const done = value(upgradeSettlement(ready, config));
+    expect(done.resources).toMatchObject({ gold: 750, wood: 200, stone: 220, iron: 180 });
     expect(done.tier).toBe(2);
     expect(done.slots).toHaveLength(10);
     expect(done.slots.filter((s) => s.unlocked)).toHaveLength(7);
     expect(done.slotUnlocksThisTier).toBe(0);
+    expect(done.builtThisTurn).toBe(true);
+    expect(errorCode(unlockSlot(done, 'slot-8', config))).toBe('ALREADY_BUILT_THIS_TURN');
     expect(checkSettlementInvariants(done, config)).toEqual([]);
 
-    // Після рівня II доступна кузня, а рівень III у MVP — ні.
-    expect(startConstruction(done, 'slot-6', 'forge', 'bld-9', config).ok).toBe(true);
-    expect(errorCode(upgradeSettlement(done, config))).toBe('MAX_TIER_REACHED');
+    // Наступного ходу доступна кузня, а рівень III у MVP — ні.
+    expect(constructBuilding(nextTurn(done), 'slot-6', 'forge', 'bld-9', config).ok).toBe(true);
+    expect(errorCode(upgradeSettlement(nextTurn(done), config))).toBe('MAX_TIER_REACHED');
   });
 
-  it('оплачене відкриття слота не «дарується» підвищенням рівня', () => {
+  it('розчищена за гроші ділянка зберігається, а мінімум рівня добирається іншими', () => {
     let s = withActiveBuilding(rich(start()), 'barracks');
+    s = nextTurn(value(unlockSlot(s, 'slot-6', config)));
     s = value(upgradeSettlement(s, config));
-    s = value(unlockSlot(s, 'slot-6', config));
-    s = advance(s, 4); // рівень II
-    // slot-6 оплачено окремо — відкриваються slot-7 і slot-8, а slot-6 чекає свого завдання.
     expect(s.slots.filter((slot) => slot.unlocked).map((slot) => slot.id)).toEqual([
-      'slot-1', 'slot-2', 'slot-3', 'slot-4', 'slot-5', 'slot-7', 'slot-8',
+      'slot-1', 'slot-2', 'slot-3', 'slot-4', 'slot-5', 'slot-6', 'slot-7',
     ]);
-    expect(checkSettlementInvariants(s, config)).toEqual([]);
-    s = advance(s, 1);
-    expect(s.slots.find((slot) => slot.id === 'slot-6')?.unlocked).toBe(true);
   });
 });

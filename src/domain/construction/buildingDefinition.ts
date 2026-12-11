@@ -38,7 +38,8 @@ export const buildingDefinitionSchema = z.object({
   id: idSchema,
   tier: tierSchema,
   cost: resourceBundleSchema,
-  buildTime: nonNegativeIntSchema,
+  /** Чи можна звести будівлю (ратуша існує від початку й не будується). */
+  buildable: z.boolean().default(true),
   maxWorkers: nonNegativeIntSchema,
   /** Максимальна кількість таких будівель у поселенні; відсутнє — без обмеження. */
   maxPerSettlement: positiveIntSchema.optional(),

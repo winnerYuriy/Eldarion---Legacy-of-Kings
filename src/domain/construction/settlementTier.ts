@@ -5,7 +5,6 @@ import { idSchema, nonNegativeIntSchema, positiveIntSchema, tierSchema } from '.
 /** Вимоги й вартість переходу на рівень (GAME_BALANCE.md §6). */
 export const tierUpgradeSchema = z.object({
   cost: resourceBundleSchema,
-  time: positiveIntSchema,
   /** Мінімум активних будівель, включно з обов'язковими. */
   minActiveBuildings: nonNegativeIntSchema,
   requiredBuildingIds: z.array(idSchema),
@@ -30,7 +29,6 @@ export type SettlementTier = z.infer<typeof settlementTierSchema>;
  */
 export const slotUnlockSchema = z.object({
   baseCost: resourceBundleSchema,
-  time: positiveIntSchema,
   growthFactor: z.number().min(1).max(10),
 });
 export type SlotUnlock = z.infer<typeof slotUnlockSchema>;

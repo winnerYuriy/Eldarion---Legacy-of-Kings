@@ -67,6 +67,7 @@ export function createInitialSettlement(config: GameConfig): Settlement {
     buildings,
     slotUnlocksThisTier: 0,
     constructionQueue: [],
+    builtThisTurn: false,
     orderQueue: [],
     marketTradedThisTurn: {},
     garrisonArmyId: null,
