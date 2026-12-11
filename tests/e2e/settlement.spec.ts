@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { menuItem, openMainMenu, trackErrors, closeMissionEvents, endTurnClosingEvents } from './helpers';
+import { menuItem, openMainMenu, trackErrors, closeMissionEvents, endTurnClosingEvents, reloadWithAutosave } from './helpers';
 
 /** Нова кампанія → екран поселення. */
 async function startCampaign(page: Page) {
@@ -34,6 +34,22 @@ test.describe('екран поселення (Етап 3)', () => {
     await expect(slot(page, 'slot-1')).toHaveAccessibleName('Слот 1: Ратуша');
     await expect(slot(page, 'slot-5')).toHaveAccessibleName('Слот 5: Вільна ділянка');
     await expect(slot(page, 'slot-6')).toHaveAccessibleName('Слот 6: Заблокована ділянка');
+  });
+
+  test('покращення ферми на фортеці II: рівень II і 15 робочих місць (I-28)', async ({ page }) => {
+    await startCampaign(page);
+    await expect(page.getByRole('button', { name: 'Покращити: Ферма' })).toHaveAttribute('title', /рівень фортеці/);
+    await endTurn(page);
+    await reloadWithAutosave(page, (state) => {
+      const fort = (state as { settlements: { tier: number; resources: Record<string, number> }[] }).settlements[0]!;
+      fort.tier = 2;
+      fort.resources = { gold: 900, wood: 200, stone: 200, iron: 50, food: 200 };
+    });
+    await page.getByRole('tab', { name: /Поселення/ }).click();
+    await page.getByRole('button', { name: 'Покращити: Ферма' }).click();
+    await expect(slot(page, 'slot-2')).toHaveAttribute('data-level', '2');
+    await expect(slot(page, 'slot-2')).toContainText('/15');
+    await expect(page.getByRole('button', { name: 'Покращити: Лісопилка' })).toHaveAttribute('title', /Цього ходу вже будували/);
   });
 
   test('казарма з\'являється одразу; друга споруда цього ходу недоступна (I-28)', async ({ page }) => {

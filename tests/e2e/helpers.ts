@@ -61,3 +61,24 @@ export async function endTurnClosingEvents(page: Page) {
     else await dialog.first().locator('[data-choice=reject]').click();
   }
 }
+
+/** Правка автозбереження (I-24) й повторне завантаження гри з нього. */
+export async function reloadWithAutosave(page: Page, change: (state: Record<string, unknown>) => void) {
+  await expect
+    .poll(() => page.evaluate(async () => navigator.storage.getDirectory().then((r) => r.getFileHandle('avtosave')).then(() => true, () => false)))
+    .toBe(true);
+  await page.evaluate(`(async () => {
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle('avtosave');
+    const record = JSON.parse(await (await handle.getFile()).text());
+    (${change.toString()})(record.state);
+    const writable = await handle.createWritable();
+    await writable.write(JSON.stringify(record));
+    await writable.close();
+  })()`);
+  await page.reload();
+  await enterMenu(page);
+  await menuItem(page, 'Продовжити').click();
+  await page.getByRole('dialog', { name: 'Продовжити' }).locator('[data-slot=auto]').getByRole('button', { name: 'Завантажити' }).click();
+  await expect(page.getByRole('img', { name: /Глобальна карта/ })).toHaveAttribute('data-ready', 'true', { timeout: 15_000 });
+}

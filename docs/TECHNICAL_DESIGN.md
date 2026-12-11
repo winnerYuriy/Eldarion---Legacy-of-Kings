@@ -1,7 +1,7 @@
 # TECHNICAL_DESIGN.md
 # ЕЛЬДАРІОН: СПАДОК КОРОЛІВ
 
-**Версія документа:** 1.12
+**Версія документа:** 1.13
 **Призначення:** технічна архітектура, модулі, структура даних і правила взаємодії систем.
 
 Посилання виду `[B-09]` вказують на рішення в `OPEN_QUESTIONS.md`.
@@ -304,6 +304,7 @@ interface BuildingInstance {
   slotId: Id;
   status: "constructing" | "active";
   turnsRemaining: number;
+  level: 1 | 2 | 3;                // рівень будівлі (I-28); старі збереження — 1
 }
 
 // Лише старі збереження (I-28): будівництво миттєве, черга добудовується на старті сесії.
@@ -444,7 +445,7 @@ interface GlobalGameState {
 - **Глобальна карта:** `MoveArmyCommand`, `EndPlayerTurnCommand`, `CaptureWorldObjectCommand`.
 - **Поселення:**
   - `AssignWorkerCommand`, `UnassignWorkerCommand`;
-  - `StartConstructionCommand`, `UnlockSlotCommand`, `DemolishBuildingCommand`, `UpgradeSettlementCommand`;
+  - `StartConstructionCommand`, `UpgradeBuildingCommand`, `UnlockSlotCommand`, `DemolishBuildingCommand`, `UpgradeSettlementCommand`;
   - `QueueEquipmentCommand`, `QueueRecruitmentCommand`;
   - `TradeResourceCommand`.
 - **Битва:** `StartBattleCommand`, `MoveBattleUnitCommand`, `AttackBattleUnitCommand`, `DefendBattleUnitCommand`, `EndBattleUnitActivationCommand`, `CloseBattleCommand` (закриває вікно результату завершеної битви).
@@ -685,6 +686,14 @@ Zod-схеми є джерелом істини для типів конфігу
 
 ## 17. Журнал змін
 
+### 1.13 — 2026-12-11 (I-28, рівні будівель)
+
+- `BuildingInstance.level` (1–3, за замовчуванням 1). Конфігурація `buildingLevels`: множники робочих місць, складу, ліміту ринку за рівнем, житла ратуші за рівнем фортеці, ціна покращення.
+- Модуль `domain/construction/buildingLevels.ts` — характеристики будівлі за рівнем; робочі місця, склад, житло, ринок і демонтаж беруть їх звідти.
+- Команда `UpgradeBuilding` (`upgradeBuilding`): будівельна дія ходу; помилки `MAX_LEVEL_REACHED`, `BUILDING_NOT_UPGRADEABLE`, `TIER_TOO_LOW`.
+- `construction.maxSettlementTier = 3`.
+- Запит поселення: `level` і `upgrade` (ціна, причини блокування, ефекти) для кожної будівлі.
+
 ### 1.12 — 2026-12-11 (I-28, миттєве будівництво)
 
 - `Settlement.builtThisTurn`: одна будівельна дія за хід (будівля, розчистка, підвищення рівня); `endPlayerTurn` скидає позначку (§8, крок 8).
@@ -793,4 +802,4 @@ Zod-схеми є джерелом істини для типів конфігу
 
 Початкова версія.
 
-**Кінець документа TECHNICAL_DESIGN.md, версія 1.12.**
+**Кінець документа TECHNICAL_DESIGN.md, версія 1.13.**
