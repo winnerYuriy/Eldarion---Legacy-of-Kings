@@ -1,7 +1,7 @@
 # ART_PROMPTS.md
 # ЕЛЬДАРІОН: СПАДОК КОРОЛІВ — промпти для Leonardo.ai
 
-**Версія:** 1.1 · 2026-12-11
+**Версія:** 1.2 · 2026-12-11
 **Призначення:** промпти для зображень воїнів героя й розбійників, у стилі вже наявних спрайтів `incoming-art/units/shieldbearer.png` і `archer.png` (§1–§5), і для ігрового світу в затишному яскравому стилі (§6).
 
 ## 1. Як генерувати
@@ -209,4 +209,30 @@ seamless tileable top-down texture of <ground>, flat even lighting, no objects, 
 
 Замість `<ground>`: `lush green grass with tiny wildflowers` (трава), `packed light brown dirt road with small pebbles` (дорога), `clear turquoise shallow water with soft ripples` (вода), `muddy green swamp with small puddles and moss` (болото).
 
-**Кінець документа ART_PROMPTS.md, версія 1.1.**
+### 6.6. Іконки ресурсів
+
+**Референс:** `incoming-art/reference/cozy_resource_bar.png` — дерев'яна панель із мохом і заклепками; на ній великі іконки (колоди, камінь, колосся, злиток) і жирні світлі числа з темним контуром.
+
+Поки зображень немає, гра малює іконки сама (SVG у `src/presentation/ui/ResourceIcon.tsx`). Готові картинки замінять їх.
+
+**Налаштування:** формат 1:1, Style Reference — `cozy_resource_bar.png` (сила Mid). Результат класти в `incoming-art/resources/<файл>.png`.
+
+**Спільний блок (додавати в кінець кожного промпту):**
+
+```
+single game resource icon, chunky cartoon shape with a thick dark brown outline, bright saturated colors, soft gradient shading, small white highlight, cozy fantasy mobile game UI style, centered, isolated on plain white background, no text, no shadow, no frame
+```
+
+**Негативний промпт:** `text, numbers, letters, frame, border, background scenery, multiple objects scattered, photo, realistic, 3d render, blurry, lowres`
+
+| Ресурс | Файл | Промпт |
+|---|---|---|
+| Золото | `gold.png` | `a small stack of shiny gold coins with a few coins leaning in front` |
+| Деревина | `wood.png` | `three cut wooden logs stacked in a pyramid, light round log ends with tree rings, brown bark` |
+| Камінь | `stone.png` | `a chunky grey stone block with light facets and a small crack` |
+| Залізо | `iron.png` | `a single shiny steel-grey iron ingot, trapezoid bar shape, bright top face` |
+| Їжа | `food.png` | `a golden wheat sheaf with plump grains tied with a straw band` |
+| Населення | `population.png` | `two cheerful villager heads side by side, a man in a blue hood and a woman with a green headscarf, simple shoulders` |
+
+
+**Кінець документа ART_PROMPTS.md, версія 1.2.**
