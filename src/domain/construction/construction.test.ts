@@ -227,3 +227,17 @@ describe('finishQueuedConstruction — стара черга зі збереже
     expect(finishQueuedConstruction(s, config)).toEqual(s);
   });
 });
+
+describe('finishQueuedConstruction — будівля «будується» без завдання в черзі (I-28)', () => {
+  it('стає активною, щоб не застрягти на ділянці', () => {
+    const base = start();
+    const stuck: Settlement = {
+      ...base,
+      slots: base.slots.map((slot) => (slot.id === 'slot-5' ? { ...slot, buildingId: 'bld-7' } : slot)),
+      buildings: [...base.buildings, { id: 'bld-7', definitionId: 'farm', slotId: 'slot-5', status: 'constructing', turnsRemaining: 2 }],
+    };
+    const done = finishQueuedConstruction(stuck, config);
+    expect(done.buildings.find((b) => b.id === 'bld-7')).toMatchObject({ status: 'active', turnsRemaining: 0 });
+    expect(checkSettlementInvariants(done, config)).toEqual([]);
+  });
+});

@@ -248,11 +248,12 @@ function applyTierUpgrade(
 
 /**
  * Добудовує колишню будівельну чергу зі старого збереження (I-28): усі завдання
- * застосовуються по порядку одразу. Підвищення рівня не відкриває «безкоштовно»
+ * застосовуються по порядку одразу, а кожна будівля зі статусом «будується» стає активною. Підвищення рівня не відкриває «безкоштовно»
  * ділянки, розчистку яких уже оплачено далі в черзі.
  */
 export function finishQueuedConstruction(settlement: Settlement, config: GameConfig): Settlement {
-  if (settlement.constructionQueue.length === 0) return settlement;
+  const pending = settlement.buildings.some((b) => b.status !== 'active');
+  if (settlement.constructionQueue.length === 0 && !pending) return settlement;
   let next: Settlement = settlement;
   settlement.constructionQueue.forEach((task, index) => {
     switch (task.kind) {
@@ -274,7 +275,9 @@ export function finishQueuedConstruction(settlement: Settlement, config: GameCon
       }
     }
   });
-  return { ...next, constructionQueue: [], builtThisTurn: false };
+  // Будівля «будується» без завдання в черзі (пошкоджене збереження) теж стає активною.
+  const buildings = next.buildings.map((b) => (b.status === 'active' ? b : { ...b, status: 'active' as const, turnsRemaining: 0 }));
+  return { ...next, buildings, constructionQueue: [], builtThisTurn: false };
 }
 
 /* ------------------------------------------------------------------ */

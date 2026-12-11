@@ -8,6 +8,8 @@ interface SlotCardProps {
   slot: SlotView;
   unlockCost: string;
   canUnlock: boolean;
+  /** Чому будувати й розчищати зараз не можна (дію ходу використано, I-28). */
+  blockedReason?: string;
   onBuild: (slotId: string) => void;
   onUnlock: (slotId: string) => void;
   onAssign: (buildingId: string) => void;
@@ -17,7 +19,7 @@ interface SlotCardProps {
   onOpen?: (buildingId: string) => void;
 }
 
-export function SlotCard({ slot, unlockCost, canUnlock, onBuild, onUnlock, onAssign, onUnassign, onDemolish, onOpen }: SlotCardProps) {
+export function SlotCard({ slot, unlockCost, canUnlock, blockedReason, onBuild, onUnlock, onAssign, onUnassign, onDemolish, onOpen }: SlotCardProps) {
   const label = `${t.slot} ${slot.index}`;
 
   if (slot.state === 'locked') {
@@ -26,7 +28,7 @@ export function SlotCard({ slot, unlockCost, canUnlock, onBuild, onUnlock, onAss
         <span className="slot__index">{slot.index}</span>
         <div className="slot__icon" aria-hidden="true">🔒</div>
         <p className="slot__title">{t.lockedSlot}</p>
-        <button type="button" className="button button--small" disabled={!canUnlock} onClick={() => onUnlock(slot.id)}>
+        <button type="button" className="button button--small" disabled={!canUnlock} title={blockedReason} onClick={() => onUnlock(slot.id)}>
           {t.unlock} · {unlockCost}
         </button>
       </article>
@@ -39,7 +41,7 @@ export function SlotCard({ slot, unlockCost, canUnlock, onBuild, onUnlock, onAss
         <span className="slot__index">{slot.index}</span>
         <div className="slot__icon" aria-hidden="true">🌱</div>
         <p className="slot__title">{t.emptySlot}</p>
-        <button type="button" className="button button--small button--primary" onClick={() => onBuild(slot.id)}>
+        <button type="button" className="button button--small button--primary" title={blockedReason} onClick={() => onBuild(slot.id)}>
           {t.build}
         </button>
       </article>

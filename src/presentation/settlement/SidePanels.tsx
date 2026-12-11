@@ -33,6 +33,7 @@ export function UpgradePanel({ view, onUpgrade }: { view: SettlementView; onUpgr
             {upgrade.missingBuildingIds.length > 0 &&
               ` · ${t.upgradeMissing}: ${upgrade.missingBuildingIds.map(buildingName).join(', ')}`}
           </p>
+          {!view.constructionAvailable && <p className="note">{strings.errors.ALREADY_BUILT_THIS_TURN}</p>}
           <button type="button" className="button button--primary" disabled={!upgrade.canStart} onClick={onUpgrade}>
             {t.upgradeTo} {upgrade.targetTier} · {costText(upgrade.cost)}
           </button>

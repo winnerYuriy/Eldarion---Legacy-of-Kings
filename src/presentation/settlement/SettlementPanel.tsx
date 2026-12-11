@@ -39,6 +39,7 @@ export function SettlementPanel({ view, lastReport, run }: SettlementPanelProps)
               slot={slot}
               unlockCost={costText(view.unlock.cost)}
               canUnlock={view.unlock.affordable}
+              blockedReason={view.constructionAvailable ? undefined : strings.errors.ALREADY_BUILT_THIS_TURN}
               onBuild={() => setBuildSlot(slot)}
               onUnlock={(slotId) => run({ type: 'UnlockSlot', slotId })}
               onAssign={(buildingId) => run({ type: 'AssignWorker', buildingId, count: 1 })}

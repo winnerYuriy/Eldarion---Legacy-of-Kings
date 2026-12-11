@@ -52,6 +52,9 @@ test.describe('екран поселення (Етап 3)', () => {
     await expect(page.locator('[data-construction]')).toHaveAttribute('data-construction', 'used');
     // Розчистити ділянку цього ходу вже не можна.
     await expect(slot(page, 'slot-6').getByRole('button', { name: /Розчистити/ })).toBeDisabled();
+    // Причина видна поруч із вимкненими кнопками.
+    await expect(slot(page, 'slot-6').getByRole('button', { name: /Розчистити/ })).toHaveAttribute('title', /Цього ходу вже будували/);
+    await expect(page.getByRole('region', { name: /Рівень фортеці/ })).toContainText('Цього ходу вже будували');
 
     await endTurn(page);
     await expect(page.locator('[data-construction]')).toHaveAttribute('data-construction', 'ready');
