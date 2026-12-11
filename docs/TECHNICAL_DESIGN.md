@@ -1,7 +1,7 @@
 # TECHNICAL_DESIGN.md
 # ЕЛЬДАРІОН: СПАДОК КОРОЛІВ
 
-**Версія документа:** 1.11
+**Версія документа:** 1.12
 **Призначення:** технічна архітектура, модулі, структура даних і правила взаємодії систем.
 
 Посилання виду `[B-09]` вказують на рішення в `OPEN_QUESTIONS.md`.
@@ -215,9 +215,7 @@ eldarion/
 - перевірку вимог;
 - доступність і відкриття слотів;
 - вартість;
-- будівельну чергу;
-- час будівництва;
-- завершення будівництва;
+- одну будівельну дію за хід (I-28);
 - демонтаж;
 - підвищення рівня поселення.
 
@@ -308,6 +306,7 @@ interface BuildingInstance {
   turnsRemaining: number;
 }
 
+// Лише старі збереження (I-28): будівництво миттєве, черга добудовується на старті сесії.
 type ConstructionTask =
   | { kind: "build"; buildingId: Id; turnsRemaining: number }
   | { kind: "unlockSlot"; slotId: Id; turnsRemaining: number }
@@ -331,7 +330,8 @@ interface Settlement {
   slots: BuildingSlot[];
   buildings: BuildingInstance[];
   slotUnlocksThisTier: number;
-  constructionQueue: ConstructionTask[];   // максимум 3
+  constructionQueue: ConstructionTask[];   // лише старі збереження; у новій грі порожня (I-28)
+  builtThisTurn: boolean;                  // будівельну дію ходу використано (I-28)
   orderQueue: WorkshopOrder[];      // до 3 на будівлю
   marketTradedThisTurn: ResourceBundle;
   garrisonArmyId: Id | null;
@@ -480,7 +480,7 @@ interface GlobalGameState {
 5. Виконується виробництво поселень і нараховується дохід ратуші та захоплених об'єктів (у межах місткості складу).
 6. Списується їжа населення й армій; визначається дефіцит.
 7. Списується грошове утримання армії.
-8. Оновлюється будівельна черга.
+8. Скидається будівельна дія ходу (`builtThisTurn`); будівельної черги немає (I-28).
 9. Застосовується приріст населення.
 10. Оновлюються тимчасові ефекти (мораль від дефіциту, відновлення героя).
 11. Оновлюються черги казарми й кузні: готове спорядження — на склад, новобранці — у гарнізон. Крок іде після моралі, щоб штраф не зачепив новобранців цього ходу (I-25).
@@ -685,6 +685,14 @@ Zod-схеми є джерелом істини для типів конфігу
 
 ## 17. Журнал змін
 
+### 1.12 — 2026-12-11 (I-28, миттєве будівництво)
+
+- `Settlement.builtThisTurn`: одна будівельна дія за хід (будівля, розчистка, підвищення рівня); `endPlayerTurn` скидає позначку (§8, крок 8).
+- `constructBuilding` замість `startConstruction`; `unlockSlot` і `upgradeSettlement` діють одразу. Нові помилки `ALREADY_BUILT_THIS_TURN`, `BUILDING_NOT_BUILDABLE`; `SLOT_UNLOCK_ALREADY_QUEUED` і `UPGRADE_ALREADY_QUEUED` прибрано.
+- Конфігурація без часу будівництва (`buildTime`, `upgrade.time`, `slotUnlock.time`) і без `maxQueueLength`; `BuildingDefinition.buildable` (ратуша — ні).
+- `constructionQueue` лишилася в схемі для старих збережень: `finishQueuedConstruction` добудовує її на старті сесії.
+- Запит поселення: `constructionAvailable` замість черги; звіт ходу без завершеного будівництва.
+
 ### 1.11 — 2026-12-11 (Етап 7)
 
 - `GameState.campaign` (§6): статуси цілей, черга подій, позначки, результат місії й причина поразки. Старі збереження отримують порожній стан, цілі доповнюються зі сценарію.
@@ -785,4 +793,4 @@ Zod-схеми є джерелом істини для типів конфігу
 
 Початкова версія.
 
-**Кінець документа TECHNICAL_DESIGN.md, версія 1.11.**
+**Кінець документа TECHNICAL_DESIGN.md, версія 1.12.**

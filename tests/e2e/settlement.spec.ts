@@ -36,8 +36,9 @@ test.describe('екран поселення (Етап 3)', () => {
     await expect(slot(page, 'slot-6')).toHaveAccessibleName('Слот 6: Заблокована ділянка');
   });
 
-  test('казарма будується 3 ходи й стає активною', async ({ page }) => {
+  test('казарма з\'являється одразу; друга споруда цього ходу недоступна (I-28)', async ({ page }) => {
     await startCampaign(page);
+    await expect(page.locator('[data-construction]')).toHaveAttribute('data-construction', 'ready');
     await slot(page, 'slot-5').getByRole('button', { name: 'Будувати' }).click();
 
     const buildWindow = page.getByRole('dialog', { name: /Будівництво/ });
@@ -46,17 +47,15 @@ test.describe('екран поселення (Етап 3)', () => {
     await expect(buildWindow).toBeHidden();
 
     await expect(resource(page, 'gold')).toHaveText('360');
-    await expect(slot(page, 'slot-5')).toContainText('лишилося 3 ходи');
-
-    await endTurn(page);
-    await endTurn(page);
-    await expect(slot(page, 'slot-5')).toContainText('лишився 1 хід');
-    await endTurn(page);
-
     await expect(slot(page, 'slot-5')).toHaveAccessibleName('Слот 5: Казарма');
-    await expect(slot(page, 'slot-5')).not.toContainText('Будується');
-    await expect(page.locator('[data-panel=turn-report]')).toContainText('Завершено: Казарма');
-    await expect(page.getByText('Хід 4')).toBeVisible();
+    await expect(slot(page, 'slot-5').getByRole('button', { name: /Відкрити/ })).toBeVisible();
+    await expect(page.locator('[data-construction]')).toHaveAttribute('data-construction', 'used');
+    // Розчистити ділянку цього ходу вже не можна.
+    await expect(slot(page, 'slot-6').getByRole('button', { name: /Розчистити/ })).toBeDisabled();
+
+    await endTurn(page);
+    await expect(page.locator('[data-construction]')).toHaveAttribute('data-construction', 'ready');
+    await expect(slot(page, 'slot-6').getByRole('button', { name: /Розчистити/ })).toBeEnabled();
   });
 
   test('працівники: додати й зняти', async ({ page }) => {
@@ -76,11 +75,9 @@ test.describe('екран поселення (Етап 3)', () => {
     await startCampaign(page);
     await slot(page, 'slot-6').getByRole('button', { name: /Розчистити/ }).click();
     await expect(resource(page, 'gold')).toHaveText('440');
-    await expect(slot(page, 'slot-6')).toContainText('Розчищається');
-    // Наступна розчистка дорожча.
-    await expect(slot(page, 'slot-7').getByRole('button', { name: /Розчистити/ })).toContainText('90');
-    await endTurn(page);
+    // Ділянка відкривається одразу (I-28); наступна розчистка дорожча.
     await expect(slot(page, 'slot-6')).toHaveAccessibleName('Слот 6: Вільна ділянка');
+    await expect(slot(page, 'slot-7').getByRole('button', { name: /Розчистити/ })).toContainText('90');
   });
 
   test('знесення каменоломні з підтвердженням', async ({ page }) => {

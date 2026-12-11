@@ -7,7 +7,7 @@ const endTurn = (page: Page) => endTurnClosingEvents(page);
 const armyPanel = (page: Page) => page.locator('[data-panel=army]');
 const barracksWindow = (page: Page) => page.getByRole('dialog', { name: /Казарма/ });
 
-/** Нова кампанія → поселення → казарма збудована (3 ходи). */
+/** Нова кампанія → поселення → казарма (одразу); три ходи — запас ресурсів для найму. */
 async function campaignWithBarracks(page: Page) {
   await openMainMenu(page);
   await menuItem(page, 'Нова гра').click();
