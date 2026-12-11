@@ -302,3 +302,18 @@ describe('upgradeBuilding — рівні будівель (I-28, §7.2)', () => 
     expect(errorCode(upgradeSettlement({ ...done, builtThisTurn: false }, config))).toBe('MAX_TIER_REACHED');
   });
 });
+
+describe('знесення складу III — надлишок понад нову місткість пропадає (§5.3)', () => {
+  it('запаси обрізаються до місткості без складу', () => {
+    const base = withActiveBuilding(start(), 'warehouse');
+    const level3: Settlement = {
+      ...base,
+      buildings: base.buildings.map((b) => (b.definitionId === 'warehouse' ? { ...b, level: 3 } : b)),
+      resources: { gold: 900, wood: 400, stone: 400, iron: 375, food: 500 },
+    };
+    const id = level3.buildings.find((b) => b.definitionId === 'warehouse')!.id;
+    const outcome = value(demolishBuilding(level3, id, config));
+    expect(outcome.settlement.resources).toEqual({ gold: 1000, wood: 100, stone: 100, iron: 75, food: 200 });
+    expect(checkSettlementInvariants(outcome.settlement, config)).toEqual([]);
+  });
+});

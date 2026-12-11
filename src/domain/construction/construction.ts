@@ -392,14 +392,29 @@ export function demolishBuilding(settlement: Settlement, buildingId: Id, config:
   };
 
   const refund = demolishRefund(definition, building.level, config);
-  // Місткість рахується вже без знесеної будівлі (наприклад, складу).
-  const credited = addResources(withoutBuilding.resources, refund, storageCapacity(withoutBuilding, config));
+  // Місткість рахується вже без знесеної будівлі (наприклад, складу); запаси понад
+  // нову місткість пропадають (GAME_BALANCE.md §5.3), як і надлишок повернення.
+  const capacity = storageCapacity(withoutBuilding, config);
+  const kept = { ...withoutBuilding.resources };
+  const overflow: ResourceBundle = {};
+  for (const type of RESOURCE_TYPES) {
+    const cut = Math.max(kept[type] - capacity[type], 0);
+    if (cut > 0) {
+      kept[type] -= cut;
+      overflow[type] = cut;
+    }
+  }
+  const credited = addResources(kept, refund, capacity);
   if (!credited.ok) return credited;
+  for (const type of RESOURCE_TYPES) {
+    const lost = (overflow[type] ?? 0) + (credited.value.overflow[type] ?? 0);
+    if (lost > 0) overflow[type] = lost;
+  }
 
   return ok({
     settlement: { ...withoutBuilding, resources: credited.value.stock },
     refund,
-    overflow: credited.value.overflow,
+    overflow,
     cancelledOrders,
     returnedResidents,
   });

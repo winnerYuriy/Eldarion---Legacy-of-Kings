@@ -142,3 +142,17 @@ describe('рівні будівель через сесію (I-28, специф�
     expect(parsed.settlements[0]!.buildings.every((b) => b.level === 1)).toBe(true);
   });
 });
+
+describe('рівні будівель — після фінальної перевірки (I-28)', () => {
+  it('ратуша показує рівень фортеці', () => {
+    const start = createInitialGameState(config);
+    const state = { ...start, settlements: [{ ...start.settlements[0]!, tier: 2 as const }] };
+    expect(getSettlementView(state, FORT, config)!.slots[0]!.building!.level).toBe(2);
+  });
+
+  it('казарму поки не покращують: її ефекти з’являться з покращеними воїнами', () => {
+    const session = createGameSession(config);
+    session.execute({ type: 'StartConstruction', settlementId: FORT, slotId: 'slot-5', definitionId: 'barracks' });
+    expect(getSettlementView(session.getSnapshot().state, FORT, config)!.slots[4]!.building!.upgrade).toBeNull();
+  });
+});

@@ -232,7 +232,8 @@ function slotViews(settlement: Settlement, config: GameConfig): SlotView[] {
       building: {
         id: instance.id,
         definitionId: instance.definitionId,
-        level: instance.level,
+        // Ратуша (житло, що не покращується окремо) росте разом із фортецею (I-28, §7.2).
+        level: definition && !definition.upgradeable && definition.housing !== undefined ? Math.min(settlement.tier, config.buildingLevels.maxLevel) : instance.level,
         workers,
         maxWorkers,
         canAddWorker: active && workers < maxWorkers && settlement.population.unemployed > 0,
