@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { menuItem, openMainMenu, trackErrors } from './helpers';
+import { menuItem, openMainMenu, trackErrors, closeMissionEvents } from './helpers';
 
 const MAP_W = 48;
 const MAP_H = 36;
@@ -11,6 +11,7 @@ async function startCampaign(page: Page, heroName?: string) {
     await page.getByLabel("Ім'я героя").fill(heroName);
   }
   await page.getByRole('button', { name: 'Почати кампанію' }).click();
+  await closeMissionEvents(page);
   await expect(page.getByRole('heading', { name: 'Кампанія «Вигнанець»' })).toBeVisible();
   await expect(canvas(page)).toHaveAttribute('data-ready', 'true', { timeout: 15_000 });
 }

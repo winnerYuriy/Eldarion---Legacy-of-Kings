@@ -4,6 +4,8 @@ const base = import.meta.env.BASE_URL;
 export const IMAGES = {
   mainMenu: `${base}assets/images/main-menu.jpg`,
   loadingScreen: `${base}assets/images/loading-screen.jpg`,
+  /** Портрет наставника Яреми у вікнах подій (ART_INVENTORY.md §3.1). */
+  yarema: `${base}assets/images/heroes/yarema.webp`,
 } as const;
 
 export type ImageId = keyof typeof IMAGES;

@@ -78,6 +78,11 @@ export type DomainErrorCode =
   | 'INVALID_TARGET'
   | 'TARGET_OUT_OF_RANGE'
   | 'NO_LINE_OF_SIGHT'
+  // Кампанія (Етап 7)
+  | 'CAMPAIGN_OVER'
+  | 'EVENT_PENDING'
+  | 'EVENT_NOT_PENDING'
+  | 'INVALID_CHOICE'
   // Стан гри та команди
   | 'INVALID_COMMAND'
   | 'SETTLEMENT_NOT_FOUND'

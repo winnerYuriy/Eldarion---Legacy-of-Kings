@@ -12,13 +12,15 @@ interface WindowProps {
   size?: 'medium' | 'large' | 'small';
   /** Ідентифікатор для тестів і стилів. */
   name: string;
+  /** false — вікно закривається лише кнопками всередині (вибір у події, фінал місії). */
+  closable?: boolean;
 }
 
 /**
  * Модальне вікно гри: закривається клавішею Esc, кнопкою ✕ або кліком поза вікном;
  * тримає фокус усередині й повертає його туди, звідки вікно відкрили.
  */
-export function Window({ title, onClose, children, footer, size = 'medium', name }: WindowProps) {
+export function Window({ title, onClose, children, footer, size = 'medium', name, closable = true }: WindowProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -33,7 +35,7 @@ export function Window({ title, onClose, children, footer, size = 'medium', name
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape') {
       event.stopPropagation();
-      onClose();
+      if (closable) onClose();
       return;
     }
     if (event.key !== 'Tab' || !dialogRef.current) return;
@@ -54,7 +56,7 @@ export function Window({ title, onClose, children, footer, size = 'medium', name
     <div
       className="window-backdrop"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (closable && event.target === event.currentTarget) onClose();
       }}
     >
       <div
@@ -71,9 +73,11 @@ export function Window({ title, onClose, children, footer, size = 'medium', name
           <h2 id={titleId} className="window__title">
             {title}
           </h2>
-          <button type="button" className="window__close" aria-label={strings.common.close} onClick={onClose}>
-            ✕
-          </button>
+          {closable && (
+            <button type="button" className="window__close" aria-label={strings.common.close} onClick={onClose}>
+              ✕
+            </button>
+          )}
         </header>
         <div className="window__body">{children}</div>
         {footer && <footer className="window__footer">{footer}</footer>}

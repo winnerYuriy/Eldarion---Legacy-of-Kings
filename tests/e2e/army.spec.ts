@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { menuItem, openMainMenu, trackErrors } from './helpers';
+import { menuItem, openMainMenu, trackErrors, closeMissionEvents, endTurnClosingEvents } from './helpers';
 
 const slot = (page: Page, id: string) => page.locator(`[data-slot=${id}]`);
 const resource = (page: Page, type: string) => page.locator(`[data-resource=${type}] .resource__amount`);
-const endTurn = (page: Page) => page.getByRole('button', { name: 'Завершити хід' }).click();
+const endTurn = (page: Page) => endTurnClosingEvents(page);
 const armyPanel = (page: Page) => page.locator('[data-panel=army]');
 const barracksWindow = (page: Page) => page.getByRole('dialog', { name: /Казарма/ });
 
@@ -12,6 +12,7 @@ async function campaignWithBarracks(page: Page) {
   await openMainMenu(page);
   await menuItem(page, 'Нова гра').click();
   await page.getByRole('button', { name: 'Почати кампанію' }).click();
+  await closeMissionEvents(page);
   await expect(page.getByRole('heading', { name: 'Кампанія «Вигнанець»' })).toBeVisible();
   await page.getByRole('tab', { name: /Поселення/ }).click();
   await slot(page, 'slot-5').getByRole('button', { name: 'Будувати' }).click();

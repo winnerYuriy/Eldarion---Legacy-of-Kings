@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { enterMenu, menuItem, openMainMenu, trackErrors } from './helpers';
+import { enterMenu, menuItem, openMainMenu, trackErrors, closeMissionEvents } from './helpers';
 
 const canvas = (page: Page) => page.getByRole('img', { name: /Глобальна карта/ });
 const battle = (page: Page) => page.locator('[data-panel=battle]');
@@ -18,6 +18,7 @@ async function campaignNextToCamp(page: Page, stacks: Stack[]) {
   await openMainMenu(page);
   await menuItem(page, 'Нова гра').click();
   await page.getByRole('button', { name: 'Почати кампанію' }).click();
+  await closeMissionEvents(page);
   await expect(canvas(page)).toHaveAttribute('data-ready', 'true', { timeout: 15_000 });
   // Будь-яка дія записує автозбереження.
   await page.getByRole('button', { name: 'Завершити хід' }).click();
@@ -47,6 +48,8 @@ async function campaignNextToCamp(page: Page, stacks: Stack[]) {
   await menuItem(page, 'Продовжити').click();
   await page.getByRole('dialog', { name: 'Продовжити' }).locator('[data-slot=auto]').getByRole('button', { name: 'Завантажити' }).click();
   await expect(canvas(page)).toHaveAttribute('data-hero', '21,6', { timeout: 15_000 });
+  // Камера стає на героя, лише коли карта готова; раніше координати кліку хибні.
+  await expect(canvas(page)).toHaveAttribute('data-ready', 'true', { timeout: 15_000 });
 }
 
 async function clickCell(page: Page, x: number, y: number) {

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { continueButton, enterMenu, mainMenu, menuItem, openMainMenu, skipButton, trackErrors } from './helpers';
+import { continueButton, enterMenu, mainMenu, menuItem, openMainMenu, skipButton, trackErrors, closeMissionEvents } from './helpers';
 
 const MENU_ITEMS = [
   { id: 'newGame', label: 'Нова гра' },
@@ -63,6 +63,7 @@ test.describe('запуск і головне меню', () => {
     await openMainMenu(page);
     await menuItem(page, 'Нова гра').click();
     await page.getByRole('button', { name: 'Почати кампанію' }).click();
+    await closeMissionEvents(page);
     await expect(page.getByRole('heading', { name: 'Кампанія «Вигнанець»' })).toBeVisible();
     await page.getByRole('button', { name: 'Головне меню' }).click();
     await expect(page.getByRole('navigation', { name: 'Головне меню' })).toBeVisible();

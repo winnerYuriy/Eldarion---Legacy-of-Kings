@@ -35,3 +35,29 @@ export async function openMainMenu(page: Page) {
 
 export const menuItem = (page: Page, label: string) =>
   page.getByRole('navigation', { name: 'Головне меню' }).getByRole('button', { name: label });
+
+/** Закриває вікна подій місії («Далі»), що відкрилися на початку кампанії (вступ Яреми, Етап 7). */
+export async function closeMissionEvents(page: Page) {
+  const dialog = page.locator('[data-window^="event-"]');
+  await expect(dialog.first()).toBeVisible({ timeout: 15_000 });
+  while ((await dialog.count()) > 0) {
+    await dialog.first().getByRole('button', { name: 'Далі' }).click();
+  }
+}
+
+/**
+ * «Завершити хід» і закрити вікна подій нового ходу, як зробив би гравець
+ * (біженці на 5-му, перебіжчик на 7-му — його проганяють).
+ */
+export async function endTurnClosingEvents(page: Page) {
+  const turn = page.locator('[data-turn]').first();
+  const before = Number(await turn.getAttribute('data-turn'));
+  await page.getByRole('button', { name: 'Завершити хід' }).click();
+  await expect(turn).toHaveAttribute('data-turn', String(before + 1));
+  const dialog = page.locator('[data-window^="event-"]');
+  while ((await dialog.count()) > 0) {
+    const next = dialog.first().getByRole('button', { name: 'Далі' });
+    if ((await next.count()) > 0) await next.click();
+    else await dialog.first().locator('[data-choice=reject]').click();
+  }
+}

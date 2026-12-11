@@ -34,7 +34,7 @@ export interface ArmyView {
   readonly position: GridPosition;
   readonly owner: Allegiance;
   readonly heroName: string | null;
-  /** Склад відомий лише для власних армій. */
+  /** Склад відомий для власних армій і для охорони, про яку розповів перебіжчик (SCENARIO_01.md §7). */
   readonly stacks: readonly { readonly unitTypeId: Id; readonly count: number; readonly morale: number }[] | null;
   /** Приблизний розмір для чужих армій; null — для власних (там є точний склад). */
   readonly sizeEstimate: ArmySizeEstimate | null;
@@ -82,6 +82,9 @@ export function getWorldView(state: GameState, config: GameConfig): WorldView {
   const seen = (position: GridPosition) => isExplored(state.explored, state.world, position);
   const hero = state.heroes.find((h) => h.ownerId === player);
   const heroArmy = hero?.armyId ? state.armies.find((a) => a.id === hero.armyId) : undefined;
+  // Охорона, склад якої розповів перебіжчик (позначка intel:<об'єкт>).
+  const knownGuard = (armyId: Id) =>
+    state.world.objects.some((o) => o.guardArmyId === armyId && state.campaign.flags[`intel:${o.id}`] === true);
 
   const reachable = heroArmy
     ? [...reachableForArmy(state, heroArmy.id, config).values()]
@@ -125,7 +128,10 @@ export function getWorldView(state: GameState, config: GameConfig): WorldView {
         position: army.position,
         owner,
         heroName: armyHero?.name ?? null,
-        stacks: owner === 'player' ? army.unitStacks.map(({ unitTypeId, count, morale }) => ({ unitTypeId, count, morale })) : null,
+        stacks:
+          owner === 'player' || knownGuard(army.id)
+            ? army.unitStacks.map(({ unitTypeId, count, morale }) => ({ unitTypeId, count, morale }))
+            : null,
         stationary: army.stationary,
         sizeEstimate: owner === 'player' ? null : estimateArmySize(armySize(army), config.world),
       };

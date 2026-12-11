@@ -146,4 +146,68 @@ export const scenario01 = {
       },
     },
   ],
+  // Цілі й події (SCENARIO_01.md §5–§7). Тексти — strings.uk.ts → campaign.
+  campaign: {
+    maxTurns: 30,
+    objectives: [
+      { id: 'O1', required: true, initiallyActive: true, condition: { type: 'objectOwned', objectId: 'iron_mine' } },
+      { id: 'O2', required: true, initiallyActive: true, condition: { type: 'objectOwned', objectId: 'bandit_lair' } },
+      // З'являється разом із набігом; якщо лігво знищено раніше — так і лишається прихованою.
+      { id: 'O3', required: false, initiallyActive: false, condition: { type: 'armyDefeated', armyId: 'army-raid' } },
+      // З'являється після шахти (SCENARIO_01_STORY.md, акт III).
+      { id: 'O4', required: false, initiallyActive: false, condition: { type: 'settlementTier', tier: 2 } },
+    ],
+    events: [
+      { id: 'ev_intro', trigger: { type: 'turn', turn: 1 } },
+      { id: 'ev_refugees', trigger: { type: 'turn', turn: 5 }, effects: [{ type: 'addCivilians', amount: 6 }] },
+      {
+        id: 'ev_deserter',
+        trigger: { type: 'turn', turn: 7 },
+        choices: [
+          {
+            id: 'accept',
+            effects: [
+              { type: 'addCivilians', amount: 1 },
+              // Перебіжчик розповідає склад охорони шахти й лігва.
+              { type: 'setFlag', flag: 'intel:iron_mine' },
+              { type: 'setFlag', flag: 'intel:bandit_lair' },
+            ],
+          },
+          { id: 'reject', effects: [] },
+        ],
+      },
+      {
+        id: 'ev_warning',
+        trigger: { type: 'turn', turn: 9 },
+        requires: [{ type: 'objectGuarded', objectId: 'bandit_lair' }],
+      },
+      {
+        id: 'ev_raid',
+        trigger: { type: 'turn', turn: 12 },
+        requires: [{ type: 'objectGuarded', objectId: 'bandit_lair' }],
+        effects: [
+          {
+            type: 'spawnArmy',
+            armyId: 'army-raid',
+            ownerId: 'bandits',
+            objectId: 'bandit_lair',
+            stacks: [
+              { unitTypeId: 'militia', count: 10 },
+              { unitTypeId: 'spearman', count: 6 },
+            ],
+          },
+          { type: 'activateObjective', objectiveId: 'O3' },
+        ],
+      },
+      // Підказка Яреми: армія набігу на підході, а у фортеці жодного загону.
+      { id: 'ev_empty_gate', trigger: { type: 'armyNearUndefended', armyId: 'army-raid', distance: 12 } },
+      {
+        id: 'ev_mine_taken',
+        trigger: { type: 'objectiveCompleted', objectiveId: 'O1' },
+        effects: [{ type: 'activateObjective', objectiveId: 'O4' }],
+      },
+      { id: 'ev_raid_repelled', trigger: { type: 'objectiveCompleted', objectiveId: 'O3' } },
+      { id: 'ev_walls', trigger: { type: 'objectiveCompleted', objectiveId: 'O4' } },
+    ],
+  },
 } satisfies GameConfigInput['scenario'];

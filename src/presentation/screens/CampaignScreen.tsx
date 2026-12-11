@@ -1,12 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { strings } from '../../config/content/strings.uk';
 import { getBattleView } from '../../application/queries/battleView';
+import { getCampaignView } from '../../application/queries/campaignView';
 import { getSettlementView } from '../../application/queries/settlementView';
 import { createHeroRoutePlanner, getWorldView } from '../../application/queries/worldView';
 import type { GameSession } from '../../application/session/gameSession';
 import type { GridPosition } from '../../domain/shared/schema';
 import { IMAGES } from '../assets';
 import { BattlePanel } from '../battle/BattlePanel';
+import {
+  CampaignEndWindow,
+  CampaignEventWindow,
+  EventResponseWindow,
+  ObjectivesPanel,
+  type Line,
+} from '../campaign/CampaignWindows';
 import { MapPanel } from '../map/MapPanel';
 import { buildingName, errorMessage } from '../settlement/format';
 import { SettlementPanel } from '../settlement/SettlementPanel';
@@ -23,17 +31,21 @@ type CampaignTab = 'map' | 'settlement';
  */
 export function CampaignScreen({ session }: { session: GameSession }) {
   const returnToMenu = useUiStore((state) => state.returnToMenu);
+  const showWindow = useUiStore((state) => state.showWindow);
   const { state, lastReport, autosaveFailed } = useGameSnapshot(session);
   const settlementId = state.settlements[0]?.id ?? '';
   const settlementView = getSettlementView(state, settlementId, session.config);
   const worldView = getWorldView(state, session.config);
   const battleView = getBattleView(state, session.config);
+  const campaignView = getCampaignView(state, session.config);
+  const campaignOver = campaignView.result !== 'inProgress';
   // Найдешевші шляхи героя рахуються раз на знімок стану.
   const planRoute = useMemo(() => createHeroRoutePlanner(state, session.config), [state, session.config]);
   const [routeTarget, setRouteTarget] = useState<GridPosition | null>(null);
   const [walking, setWalking] = useState(false);
 
   const [tab, setTab] = useState<CampaignTab>('map');
+  const [eventResponse, setEventResponse] = useState<{ title: string; lines: readonly Line[] } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
@@ -76,6 +88,17 @@ export function CampaignScreen({ session }: { session: GameSession }) {
   const endTurn = () => {
     const result = session.endTurn();
     if (!result.ok) showToast(errorMessage(result.errors));
+  };
+
+  const resolveEvent = (eventId: string, choiceId: string | null): boolean => {
+    const result = session.execute({ type: 'ResolveEvent', eventId, choiceId });
+    if (!result.ok) showToast(errorMessage(result.errors));
+    return result.ok;
+  };
+
+  const newCampaign = () => {
+    returnToMenu();
+    showWindow('newGame');
   };
 
   const describeTask = (task: CompletedTask): string => {
@@ -158,7 +181,7 @@ export function CampaignScreen({ session }: { session: GameSession }) {
           <button type="button" className="button" onClick={returnToMenu}>
             {strings.gameScreen.toMenu}
           </button>
-          <button type="button" className="button button--primary" onClick={endTurn} disabled={walking || battleView !== null}>
+          <button type="button" className="button button--primary" onClick={endTurn} disabled={walking || battleView !== null || campaignOver}>
             {t.endTurn}
           </button>
         </div>
@@ -180,9 +203,34 @@ export function CampaignScreen({ session }: { session: GameSession }) {
           onMove={moveHero}
           onNotice={showToast}
           onEnterSettlement={() => setTab('settlement')}
+          objectives={<ObjectivesPanel view={campaignView} />}
         />
       ) : (
         <SettlementPanel view={settlementView} lastReport={lastReport} describeTask={describeTask} run={runSettlement} />
+      )}
+
+      {/* Події й фінал — після битви: спершу гравець бачить її результат. */}
+      {eventResponse ? (
+        <EventResponseWindow
+          title={eventResponse.title}
+          lines={eventResponse.lines}
+          heroName={campaignView.summary.heroName}
+          onClose={() => setEventResponse(null)}
+        />
+      ) : (
+        !battleView &&
+        campaignView.event && (
+          <CampaignEventWindow
+            key={campaignView.event.id}
+            event={campaignView.event}
+            heroName={campaignView.summary.heroName}
+            resolve={resolveEvent}
+            onResponse={(title, lines) => setEventResponse({ title, lines })}
+          />
+        )
+      )}
+      {!battleView && !campaignView.event && !eventResponse && campaignOver && (
+        <CampaignEndWindow view={campaignView} onNewCampaign={newCampaign} onMenu={returnToMenu} />
       )}
 
       {toast && (

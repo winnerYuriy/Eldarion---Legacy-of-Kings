@@ -1,18 +1,19 @@
 import { expect, test, type Page } from '@playwright/test';
-import { menuItem, openMainMenu, trackErrors } from './helpers';
+import { menuItem, openMainMenu, trackErrors, closeMissionEvents, endTurnClosingEvents } from './helpers';
 
 /** Нова кампанія → екран поселення. */
 async function startCampaign(page: Page) {
   await openMainMenu(page);
   await menuItem(page, 'Нова гра').click();
   await page.getByRole('button', { name: 'Почати кампанію' }).click();
+  await closeMissionEvents(page);
   await expect(page.getByRole('heading', { name: 'Кампанія «Вигнанець»' })).toBeVisible();
   await page.getByRole('tab', { name: /Поселення/ }).click();
 }
 
 const slot = (page: Page, id: string) => page.locator(`[data-slot=${id}]`);
 const resource = (page: Page, type: string) => page.locator(`[data-resource=${type}] .resource__amount`);
-const endTurn = (page: Page) => page.getByRole('button', { name: 'Завершити хід' }).click();
+const endTurn = (page: Page) => endTurnClosingEvents(page);
 
 test.describe('екран поселення (Етап 3)', () => {
   let errors: string[];
@@ -121,7 +122,8 @@ test.describe('екран поселення (Етап 3)', () => {
     await page.getByRole('button', { name: 'Головне меню' }).click();
     await menuItem(page, 'Нова гра').click();
     await page.getByRole('button', { name: 'Почати кампанію' }).click();
-    await expect(page.getByText('Хід 1')).toBeVisible();
+    await closeMissionEvents(page);
+    await expect(page.locator('[data-turn]').first()).toHaveAttribute('data-turn', '1');
     await page.getByRole('tab', { name: /Поселення/ }).click();
     await expect(resource(page, 'gold')).toHaveText('500');
   });

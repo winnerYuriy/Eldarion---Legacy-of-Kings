@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { heroSkillSchema } from '../hero/hero';
 import { gridPositionSchema, idSchema, positiveIntSchema } from '../shared/schema';
 import type { TerrainType, WorldState, WorldTile } from '../world/world';
+import { campaignDefinitionSchema, stackSpecSchema } from './campaignDefinition';
 
 /**
  * Легенда символів карти сценарію: рядки тексту легко читати й редагувати.
@@ -18,11 +19,6 @@ export const TERRAIN_LEGEND: Readonly<Record<string, TerrainType>> = {
   b: 'bridge',
 };
 export const ROAD_SYMBOL = '=';
-
-const stackSpecSchema = z.object({
-  unitTypeId: idSchema,
-  count: positiveIntSchema,
-});
 
 /** Стартові дані сценарію (SCENARIO_01.md §3–§4). */
 export const scenarioSchema = z.object({
@@ -60,6 +56,8 @@ export const scenarioSchema = z.object({
         .nullable(),
     }),
   ),
+  /** Цілі, події й ліміт ходів місії (SCENARIO_01.md §5–§7). */
+  campaign: campaignDefinitionSchema,
 });
 export type Scenario = z.infer<typeof scenarioSchema>;
 

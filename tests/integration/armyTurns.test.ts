@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { endTurnClosingEvents } from './sessionHelpers';
 import { garrisonOf } from '../../src/domain/army/garrison';
 import { createGameSession } from '../../src/application/session/gameSession';
 import { resolveEconomyPhase } from '../../src/application/turn/economyPhase';
@@ -19,7 +20,7 @@ function sessionWithBarracks() {
     if (!result.ok) throw new Error(JSON.stringify(result.errors));
   };
   run({ type: 'StartConstruction', slotId: 'slot-5', definitionId: 'barracks' });
-  for (let i = 0; i < 3; i++) session.endTurn();
+  for (let i = 0; i < 3; i++) endTurnClosingEvents(session);
   const settlement = () => session.getSnapshot().state.settlements[0]!;
   return { session, run, settlement, barracksId: 'bld-1' };
 }
@@ -33,9 +34,9 @@ describe('військо й найм через сесію гри (MVP_ROADMAP.m
     run({ type: 'QueueEquipment', buildingId: barracksId, equipmentId: 'spear', quantity: 6 });
     expect(settlement().orderQueue[0]).toMatchObject({ kind: 'equipment', turnsWorked: 0 });
     expect(orderEtas(settlement(), config).get('order-2')).toBe(3);
-    session.endTurn();
-    session.endTurn();
-    const ready = session.endTurn();
+    endTurnClosingEvents(session);
+    endTurnClosingEvents(session);
+    const ready = endTurnClosingEvents(session);
     expect(ready.ok && ready.value.settlements[FORT]?.completedEquipment.map((o) => o.equipmentId)).toEqual(['spear']);
     expect(settlement().equipment['spear']).toBe(6);
 
@@ -46,7 +47,7 @@ describe('військо й найм через сесію гри (MVP_ROADMAP.m
     expect(settlement().resources.gold).toBe(before.resources.gold - 6 * 18);
 
     // Хід найму: утримання ще за 8 бійців героя, новобранці приходять наприкінці ходу.
-    const arrival = session.endTurn();
+    const arrival = endTurnClosingEvents(session);
     expect(arrival.ok).toBe(true);
     if (!arrival.ok) return;
     const report = arrival.value.settlements[FORT]!;
@@ -63,7 +64,7 @@ describe('військо й найм через сесію гри (MVP_ROADMAP.m
     expect(checkSettlementInvariants(settlement(), config)).toEqual([]);
 
     // Далі утримання — за 14 бійців, рівно один раз за глобальний хід.
-    const next = session.endTurn();
+    const next = endTurnClosingEvents(session);
     expect(next.ok && upkeep(next.value.settlements[FORT]!)).toBe(-4); // ceil(14 / 4)
     expect(resolveEconomyPhase({ ...session.getSnapshot().state, lastEconomyTurn: session.getSnapshot().state.turn }, config).ok).toBe(false);
   });
@@ -71,7 +72,7 @@ describe('військо й найм через сесію гри (MVP_ROADMAP.m
   it('герой забирає новобранців із гарнізону й виходить із ними на карту', () => {
     const { session, run, settlement } = sessionWithBarracks();
     run({ type: 'QueueRecruitment', unitTypeId: 'militia', count: 5 });
-    session.endTurn();
+    endTurnClosingEvents(session);
     const garrisonStack = garrisonOf(session.getSnapshot().state, settlement())!.unitStacks[0]!;
 
     run({ type: 'TransferStack', stackId: garrisonStack.id });

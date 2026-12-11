@@ -9,6 +9,8 @@ import { domainError } from '../../domain/shared/errors';
 import { fail, ok, type Result } from '../../domain/shared/result';
 import type { Id } from '../../domain/shared/schema';
 import { resolveEconomyPhase } from './economyPhase';
+import { checkTimeLimit, fireTurnEvents, pendingChoice, updateCampaign } from '../../domain/campaign/campaign';
+import { runEnemyTurn } from './enemyTurn';
 
 /** Втрата моралі за хід через нестачу їжі чи золота (GAME_BALANCE.md §3.4, §3.5; I-23). */
 const DEFICIT_MORALE_PENALTY = 5;
@@ -43,11 +45,16 @@ export interface EndTurnResult {
  *   відновлення запасу руху армій (§11) і героя після поразки (§13);
  *   9–10 — черги казарми й кузні: спорядження на склад, новобранці в гарнізон.
  *          Ідуть після моралі, щоб новобранців цього ходу штраф не зачепив (I-25);
- *   14–15 — наступний хід.
- * AI, події та перемога додаються на Етапах 6–7.
+ *   14–15 — наступний хід;
+ *   кампанія (Етап 7, I-27): після останнього ходу без обов'язкових цілей — поразка;
+ *   інакше події нового ходу (набіг з'являється), потім хід суперників на карті
+ *   (може почати битву, яку гравець проводить до своїх дій) і перевірка цілей.
  */
 export function endPlayerTurn(state: GameState, config: GameConfig): Result<EndTurnResult> {
   if (state.activeBattle) return fail(domainError('BATTLE_IN_PROGRESS', { battleId: state.activeBattle.id }));
+  if (state.campaign.result !== 'inProgress') return fail(domainError('CAMPAIGN_OVER', { result: state.campaign.result }));
+  const choice = pendingChoice(state, config);
+  if (choice) return fail(domainError('EVENT_PENDING', { eventId: choice }));
   const economy = resolveEconomyPhase(state, config);
   if (!economy.ok) return economy;
 
@@ -97,8 +104,11 @@ export function endPlayerTurn(state: GameState, config: GameConfig): Result<EndT
     };
   }
 
-  return ok({
-    state: { ...orders.state, turn: state.turn + 1 },
-    report: { turn: state.turn, settlements: reports },
-  });
+  const report = { turn: state.turn, settlements: reports };
+  const limited = checkTimeLimit(orders.state, config);
+  if (limited.campaign.result !== 'inProgress') return ok({ state: limited, report });
+
+  const enemy = runEnemyTurn(fireTurnEvents({ ...orders.state, turn: state.turn + 1 }, config), config);
+  if (!enemy.ok) return enemy;
+  return ok({ state: updateCampaign(enemy.value, config), report });
 }

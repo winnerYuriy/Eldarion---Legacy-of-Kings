@@ -10,6 +10,7 @@ import {
   type SettlementTier,
 } from '../construction/settlementTier';
 import { ROAD_SYMBOL, TERRAIN_LEGEND, scenarioSchema } from '../campaign/scenario';
+import type { CampaignCondition, CampaignEffect } from '../campaign/campaignDefinition';
 import { constructionRulesSchema } from '../construction/constructionRules';
 import { economyRulesSchema } from '../economy/economyRules';
 import { marketRulesSchema } from '../economy/marketRules';
@@ -345,6 +346,61 @@ function checkScenario(config: GameConfig): DomainError[] {
   return errors;
 }
 
+/** Цілі й події місії посилаються на наявні об'єкти, юніти й цілі (SCENARIO_01.md §5–§7). */
+function checkCampaign(config: GameConfig): DomainError[] {
+  const errors: DomainError[] = [];
+  const campaign = config.scenario.campaign;
+  const objects = new Set(config.scenario.objects.map((o) => o.id));
+  const objectives = new Set(campaign.objectives.map((o) => o.id));
+  const units = new Set(config.units.map((u) => u.id));
+  const spawned = new Set(campaign.events.flatMap((e) => [...e.effects, ...e.choices.flatMap((c) => c.effects)]).flatMap((x) => (x.type === 'spawnArmy' ? [x.armyId] : [])));
+  errors.push(...duplicateIds('scenario.campaign.objectives', campaign.objectives.map((o) => o.id)));
+  errors.push(...duplicateIds('scenario.campaign.events', campaign.events.map((e) => e.id)));
+  if (!campaign.objectives.some((o) => o.required)) errors.push(ruleViolation('campaign has a required objective'));
+
+  const checkCondition = (from: string, condition: CampaignCondition) => {
+    if ((condition.type === 'objectOwned' || condition.type === 'objectGuarded') && !objects.has(condition.objectId)) {
+      errors.push(brokenReference(from, 'objectId', 'scenario.objects', condition.objectId));
+    }
+    if (condition.type === 'armyDefeated' && !spawned.has(condition.armyId)) {
+      errors.push(brokenReference(from, 'armyId', 'spawnArmy', condition.armyId));
+    }
+    if (condition.type === 'settlementTier' && !findSettlementTier(config, condition.tier)) {
+      errors.push(brokenReference(from, 'tier', 'settlementTiers', String(condition.tier)));
+    }
+  };
+  const checkEffect = (from: string, effect: CampaignEffect) => {
+    if (effect.type === 'activateObjective' && !objectives.has(effect.objectiveId)) {
+      errors.push(brokenReference(from, 'objectiveId', 'objectives', effect.objectiveId));
+    }
+    if (effect.type === 'spawnArmy') {
+      if (!objects.has(effect.objectId)) errors.push(brokenReference(from, 'objectId', 'scenario.objects', effect.objectId));
+      for (const stack of effect.stacks) {
+        if (!units.has(stack.unitTypeId)) errors.push(brokenReference(from, 'unitTypeId', 'units', stack.unitTypeId));
+      }
+    }
+  };
+
+  for (const objective of campaign.objectives) checkCondition('scenario.campaign.objectives.' + objective.id, objective.condition);
+  for (const event of campaign.events) {
+    const from = 'scenario.campaign.events.' + event.id;
+    event.requires.forEach((condition) => checkCondition(from, condition));
+    event.effects.forEach((effect) => checkEffect(from, effect));
+    event.choices.forEach((choice) => choice.effects.forEach((effect) => checkEffect(from, effect)));
+    const trigger = event.trigger;
+    if (trigger.type === 'objectiveCompleted' && !objectives.has(trigger.objectiveId)) {
+      errors.push(brokenReference(from, 'trigger.objectiveId', 'objectives', trigger.objectiveId));
+    }
+    if (trigger.type === 'armyNearUndefended' && !spawned.has(trigger.armyId)) {
+      errors.push(brokenReference(from, 'trigger.armyId', 'spawnArmy', trigger.armyId));
+    }
+    if (trigger.type === 'turn' && trigger.turn > campaign.maxTurns) {
+      errors.push(ruleViolation('event turn within the campaign', { event: event.id, turn: trigger.turn }));
+    }
+  }
+  return errors;
+}
+
 function checkStartingSettlement(config: GameConfig): DomainError[] {
   const errors: DomainError[] = [];
   const start = config.startingSettlement;
@@ -430,6 +486,7 @@ export function validateGameConfig(raw: unknown): Result<GameConfig> {
     ...checkScenario(config),
     ...checkArmy(config),
     ...checkBattle(config),
+    ...checkCampaign(config),
     ...checkStartingSettlement(config),
   ]);
 }

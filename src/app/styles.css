@@ -1742,3 +1742,63 @@ kbd {
 }
 
 .battle-unit__art.unit-art--icon { font-size: 3rem; }
+
+/* Місія (Етап 7): репліки Яреми, цілі, підсумки. */
+.mission-lines {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.mission-line {
+  margin: 0;
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.mission-line p { margin: 0; }
+
+.mission-line--narrator {
+  display: block;
+  font-style: italic;
+  color: var(--c-text-muted, #cbbd9f);
+}
+
+.mission-line__portrait {
+  flex: none;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: var(--radius);
+  border: 2px solid var(--c-gold-bright, #f3d58c);
+  object-fit: cover;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.5);
+}
+
+.mission-line__speaker { color: var(--c-gold-bright, #f3d58c); }
+
+.objective-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+}
+
+.objective--completed { opacity: 0.75; text-decoration: line-through; text-decoration-color: rgb(243 213 140 / 0.6); }
+
+.mission-summary {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+
+.mission-summary dt { color: var(--c-text-muted, #cbbd9f); }
+.mission-summary dd { margin: 0; font-weight: 700; }
+
+.mission-line__portrait--spacer {
+  height: 0;
+  border: none;
+  box-shadow: none;
+}

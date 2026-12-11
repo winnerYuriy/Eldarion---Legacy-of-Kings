@@ -77,6 +77,8 @@ export function applyBattleResult(state: GameState, battle: BattleState, config:
     }
     if (!won && retreated) {
       if (side === 'attacker') return [{ ...next, movementRemaining: 0 }];
+      // Гарнізон, що відступив, ховається за стінами з уцілілими (I-27); охорона об'єкта розбігається.
+      if (army.stationary && state.settlements.some((s) => s.garrisonArmyId === army.id)) return [next];
       if (army.stationary) {
         removed.add(army.id);
         return [];
@@ -88,7 +90,7 @@ export function applyBattleResult(state: GameState, battle: BattleState, config:
   // Рухомий захисник, що відступив, відходить на вільну сусідню клітину.
   if (retreated && battle.winner === 'attacker') {
     armies = armies.flatMap((army) => {
-      if (sideOf.get(army.id) !== 'defender' || !samePosition(army.position, battle.position)) return [army];
+      if (sideOf.get(army.id) !== 'defender' || army.stationary || !samePosition(army.position, battle.position)) return [army];
       const cell = retreatCell(state, armies, battle, attackerFrom, config);
       if (!cell) {
         removed.add(army.id);

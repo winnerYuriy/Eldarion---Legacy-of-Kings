@@ -10,6 +10,7 @@ import {
   unlockSlot,
   upgradeSettlement,
 } from '../../domain/construction/construction';
+import { resolveEvent, updateCampaign } from '../../domain/campaign/campaign';
 import { tradeResource } from '../../domain/economy/market';
 import { resourceTypeSchema } from '../../domain/economy/resources';
 import {
@@ -74,8 +75,15 @@ const battleCommandSchema = z.discriminatedUnion('type', [
 ]);
 type BattleCommand = z.infer<typeof battleCommandSchema>;
 
+/** Відповідь на подію місії (Етап 7): закрити вікно або обрати варіант. */
+const resolveEventCommandSchema = z.object({
+  type: z.literal('ResolveEvent'),
+  eventId: idSchema,
+  choiceId: idSchema.nullable().default(null),
+});
+
 /** Команди гравця (TECHNICAL_DESIGN.md §7). Перелік розширюється поетапно. */
-export const commandSchema = z.union([settlementCommandSchema, moveArmyCommandSchema, battleCommandSchema]);
+export const commandSchema = z.union([settlementCommandSchema, moveArmyCommandSchema, battleCommandSchema, resolveEventCommandSchema]);
 export type Command = z.infer<typeof commandSchema>;
 
 /** Префікс ID нових споруд; стартові мають вигляд `building-N`, тож колізій немає. */
@@ -172,7 +180,16 @@ function applyToSettlement(
  * 3) застосовує зміну атомарно — новий стан або помилки, старий стан не змінюється;
  * 4) повертає типізований результат; 5) не залежить від UI.
  */
+/**
+ * Виконує команду гравця й одразу перевіряє сценарій: ціль, виконана дією чи битвою,
+ * зараховується негайно, і так само негайно настає перемога (SCENARIO_01.md §5.1).
+ */
 export function executeCommand(state: GameState, input: unknown, config: GameConfig): Result<GameState> {
+  const result = applyCommand(state, input, config);
+  return result.ok ? ok(updateCampaign(result.value, config)) : result;
+}
+
+function applyCommand(state: GameState, input: unknown, config: GameConfig): Result<GameState> {
   const parsed = commandSchema.safeParse(input);
   if (!parsed.success) {
     return fail(
@@ -183,6 +200,11 @@ export function executeCommand(state: GameState, input: unknown, config: GameCon
   }
   const command = parsed.data;
 
+  if (command.type === 'ResolveEvent') return resolveEvent(state, command.eventId, command.choiceId, config);
+  // Після перемоги чи поразки лишається тільки закрити вікно битви (I-27).
+  if (state.campaign.result !== 'inProgress' && command.type !== 'CloseBattle') {
+    return fail(domainError('CAMPAIGN_OVER', { result: state.campaign.result }));
+  }
   if (isBattleCommand(command)) return applyBattleCommand(state, command, config);
   // Поки триває битва (або відкрито її результат), решта дій недоступна.
   if (state.activeBattle) return fail(domainError('BATTLE_IN_PROGRESS', { battleId: state.activeBattle.id }));

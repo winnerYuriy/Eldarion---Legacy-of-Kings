@@ -1,7 +1,7 @@
 # TECHNICAL_DESIGN.md
 # ЕЛЬДАРІОН: СПАДОК КОРОЛІВ
 
-**Версія документа:** 1.10
+**Версія документа:** 1.11
 **Призначення:** технічна архітектура, модулі, структура даних і правила взаємодії систем.
 
 Посилання виду `[B-09]` вказують на рішення в `OPEN_QUESTIONS.md`.
@@ -397,11 +397,13 @@ interface WorldState {
 }
 
 interface CampaignState {
-  scenarioId: Id;
-  objectives: { id: Id; status: "active" | "completed" | "failed" }[];
+  objectives: Record<Id, "hidden" | "active" | "completed">; // описи цілей — у конфігурації сценарію
+  firedEventIds: Id[];      // спрацювали або пропущені назавжди
+  pendingEventIds: Id[];    // ще не закриті гравцем; перша показується у вікні
   flags: Record<string, boolean>;
-  firedEventIds: Id[];
   result: "inProgress" | "victory" | "defeat";
+  defeatReason: "fortressCaptured" | "timeUp" | null;
+  endedOnTurn: number | null;
 }
 
 interface RngState {
@@ -446,6 +448,7 @@ interface GlobalGameState {
   - `QueueEquipmentCommand`, `QueueRecruitmentCommand`;
   - `TradeResourceCommand`.
 - **Битва:** `StartBattleCommand`, `MoveBattleUnitCommand`, `AttackBattleUnitCommand`, `DefendBattleUnitCommand`, `EndBattleUnitActivationCommand`, `CloseBattleCommand` (закриває вікно результату завершеної битви).
+- **Кампанія:** `ResolveEventCommand` (закрити вікно події або обрати варіант).
 - **Збереження:** `SaveGameCommand`.
 
 `EndBattleTurnCommand` вилучено: за почергової активації сторона передає хід після кожної активації `[B-09]`.
@@ -484,6 +487,8 @@ interface GlobalGameState {
 12. Перевіряються події й сюжетні умови.
 13. Збільшується номер ходу.
 14. Відновлюється запас руху армій гравця, і гравець активується.
+
+**Як реалізовано (Етап 7, I-27):** запас руху відновлюється в кроках 10–11; після останнього ходу місії без обов'язкових цілей настає поразка, і хід не збільшується. Інакше після кроку 13 спрацьовують події нового ходу, потім ходять армії суперника (крок 4 — між ходами гравця, тож набіг, що з'явився подією, рушає того ж ходу), і наприкінці перевіряються цілі. Битва, яку почав суперник, відкривається одразу й блокує решту дій. Цілі й перемога перевіряються також після кожної команди гравця (`executeCommand` → `updateCampaign`).
 
 Повторний виклик фази не повинен повторно нараховувати ресурси або списувати утримання.
 
@@ -680,6 +685,16 @@ Zod-схеми є джерелом істини для типів конфігу
 
 ## 17. Журнал змін
 
+### 1.11 — 2026-12-11 (Етап 7)
+
+- `GameState.campaign` (§6): статуси цілей, черга подій, позначки, результат місії й причина поразки. Старі збереження отримують порожній стан, цілі доповнюються зі сценарію.
+- Конфігурація сценарію доповнена `campaign`: ліміт ходів, цілі (умови `objectOwned`, `objectGuarded`, `armyDefeated`, `settlementTier`), події (тригери `turn`, `objectiveCompleted`, `armyNearUndefended`; ефекти `addCivilians`, `spawnArmy`, `activateObjective`, `setFlag`; вибір гравця). `validateGameConfig` перевіряє посилання цілей і подій.
+- Домен `campaign/`: `campaignDefinition` (схеми), `campaign` (`startCampaign`, `fireTurnEvents`, `updateCampaign`, `checkTimeLimit`, `resolveEvent`, `pendingChoice`). Тексти подій — у `strings.uk.ts` → `mission`.
+- Application: `turn/enemyTurn.ts` — хід суперників на карті (набіг іде до фортеці й атакує армії гравця); `openBattle` у `battleCommands` починає битву для гравця й для AI. `endPlayerTurn` (§8) — ліміт ходів, події, хід суперників, цілі. Команда `ResolveEvent`; нові помилки `CAMPAIGN_OVER`, `EVENT_PENDING`, `EVENT_NOT_PENDING`, `INVALID_CHOICE`. Запит `getCampaignView`.
+- `battleResolution`: гарнізон, що відступив, лишається в поселенні (I-27).
+- Сесія гри запускає кампанію для нової гри й для збереження (`startCampaign`): цілі й події поточного ходу.
+- UI: вікна подій із портретом Яреми, панель «Цілі місії» на карті, вікно завершення місії з підсумками; склад охорони від перебіжчика — у підказці клітини.
+
 ### 1.10 — 2026-12-02 (Етап 6)
 
 - `GameState.activeBattle` (за замовчуванням `null`, старі збереження завантажуються). Модель `BattleState` уточнено (§10): `status` + `winner` + `endReason` замість `victory`/`defeat`/`draw` (нічиїх немає, I-26; результат відносно гравця рахує запит), журнал `log`, сторони, клітина й об'єкт битви; `BattleStack` має ID загону армії, початкову чисельність і мораль, чисельність на початку раунду.
@@ -770,4 +785,4 @@ Zod-схеми є джерелом істини для типів конфігу
 
 Початкова версія.
 
-**Кінець документа TECHNICAL_DESIGN.md, версія 1.10.**
+**Кінець документа TECHNICAL_DESIGN.md, версія 1.11.**

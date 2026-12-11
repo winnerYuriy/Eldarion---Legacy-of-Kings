@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { enterMenu, menuItem, openMainMenu, trackErrors } from './helpers';
+import { enterMenu, menuItem, openMainMenu, trackErrors, closeMissionEvents } from './helpers';
 
 const canvas = (page: Page) => page.getByRole('img', { name: /Глобальна карта/ });
 const continueWindow = (page: Page) => page.getByRole('dialog', { name: 'Продовжити' });
@@ -47,6 +47,9 @@ test.describe('автозбереження у файл avtosave (I-24)', () => 
   test('після дії й «Завершити хід» гра зберігається й продовжується після перезавантаження', async ({ page }) => {
     await startCampaign(page);
     expect(await savedTurn(page)).toBeNull();
+    // Закрити вступ Яреми — теж дія: після неї гра зберігається (I-24).
+    await closeMissionEvents(page);
+    await expect.poll(() => savedTurn(page)).toBe(1);
 
     // Герой іде на 3 клітини дорогою, далі — кінець ходу.
     await clickCell(page, 9, 18);

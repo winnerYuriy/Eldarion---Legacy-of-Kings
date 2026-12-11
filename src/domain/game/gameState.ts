@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { armySchema, type Army } from '../army/army';
 import type { UnitStack } from '../army/unitStack';
 import { battleStateSchema } from '../battle/battle';
+import { campaignStateSchema, emptyCampaign } from '../campaign/campaignDefinition';
 import { buildWorld, guardArmyId } from '../campaign/scenario';
 import type { GameConfig } from '../config/gameConfig';
 import { heroNameSchema, heroSchema, type Hero } from '../hero/hero';
@@ -17,8 +18,8 @@ export const GAME_STATE_SCHEMA_VERSION = 1;
 /**
  * Глобальний стан гри (TECHNICAL_DESIGN.md §6).
  *
- * Поля додаються поетапно: кампанія й RNG з'являться на Етапі 7;
- * до Етапу 8 (збереження) формат може змінюватися без міграцій.
+ * Поля додаються поетапно; до Етапу 8 (збереження) формат може змінюватися без міграцій.
+ * Бойова математика й AI детерміновані, тож окремий RNG у стані поки не потрібен (I-27).
  */
 export const gameStateSchema = z.object({
   schemaVersion: z.literal(GAME_STATE_SCHEMA_VERSION),
@@ -36,6 +37,8 @@ export const gameStateSchema = z.object({
   nextId: positiveIntSchema,
   /** Поточна битва (Етап 6); завершена лишається до закриття вікна результату. */
   activeBattle: battleStateSchema.nullable().default(null),
+  /** Цілі, події й результат місії (Етап 7); старі збереження отримують порожній стан. */
+  campaign: campaignStateSchema.default(emptyCampaign),
 });
 export type GameState = z.infer<typeof gameStateSchema>;
 
@@ -117,6 +120,7 @@ export function createInitialGameState(config: GameConfig, options: NewGameOptio
     lastEconomyTurn: 0,
     nextId: 1,
     activeBattle: null,
+    campaign: emptyCampaign(),
   };
 }
 

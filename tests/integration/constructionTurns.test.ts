@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { endTurnClosingEvents, withoutCampaignPressure } from './sessionHelpers';
 import { createGameSession } from '../../src/application/session/gameSession';
 import { gameStateSchema } from '../../src/domain/game/gameState';
 import { checkSettlementInvariants } from '../../src/domain/settlement/invariants';
 import { loadGameConfig } from '../../src/infrastructure/config/loadGameConfig';
 
-const config = loadGameConfig();
+// Без набігу й ліміту ходів: тут перевіряється лише будівництво (Етап 3).
+const config = withoutCampaignPressure(loadGameConfig());
 const FORT = 'fort_ashford';
 
 describe('будівництво через сесію гри (MVP_ROADMAP.md Етап 3)', () => {
@@ -18,10 +20,10 @@ describe('будівництво через сесію гри (MVP_ROADMAP.md Е
     const barracksId = settlement().slots[4]!.buildingId!;
     expect(barracksId).toBe('bld-1');
 
-    for (let i = 0; i < 2; i++) expect(session.endTurn().ok).toBe(true);
+    for (let i = 0; i < 2; i++) expect(endTurnClosingEvents(session).ok).toBe(true);
     expect(settlement().buildings.find((b) => b.id === barracksId)?.status).toBe('constructing');
 
-    const report = session.endTurn();
+    const report = endTurnClosingEvents(session);
     expect(report.ok && report.value.settlements[FORT]?.completedConstruction).toEqual([
       { kind: 'build', buildingId: 'bld-1', turnsRemaining: 0 },
     ]);
@@ -42,24 +44,24 @@ describe('будівництво через сесію гри (MVP_ROADMAP.md Е
       for (let turns = 0; turns < 30; turns++) {
         const stock = settlement().resources;
         if (Object.entries(cost).every(([k, v]) => stock[k as keyof typeof stock] >= (v ?? 0))) return;
-        session.endTurn();
+        endTurnClosingEvents(session);
       }
       throw new Error(`ресурсів не вистачило за 30 ходів: ${JSON.stringify(cost)}`);
     };
 
     run({ type: 'StartConstruction', slotId: 'slot-5', definitionId: 'barracks' });
-    for (let i = 0; i < 3; i++) session.endTurn();
+    for (let i = 0; i < 3; i++) endTurnClosingEvents(session);
 
     // Підвищення: 250 золота, 100 деревини (рівно місткість складу), 80 каменю, 20 заліза.
     waitFor({ gold: 250, wood: 100, stone: 80, iron: 20 });
     run({ type: 'UpgradeSettlement' });
-    for (let i = 0; i < 4; i++) session.endTurn();
+    for (let i = 0; i < 4; i++) endTurnClosingEvents(session);
     expect(settlement().tier).toBe(2);
     expect(settlement().slots.filter((s) => s.unlocked)).toHaveLength(7);
 
     waitFor({ gold: 160, wood: 50, stone: 10 });
     run({ type: 'StartConstruction', slotId: 'slot-6', definitionId: 'market' });
-    for (let i = 0; i < 2; i++) session.endTurn();
+    for (let i = 0; i < 2; i++) endTurnClosingEvents(session);
     // Ліміт 50 рахується сумарно для продажу й купівлі. Золото до цього ходу майже
     // впирається в місткість 1000, тож продаємо небагато.
     run({ type: 'TradeResource', resource: 'food', direction: 'sell', quantity: 25 });
@@ -68,7 +70,7 @@ describe('будівництво через сесію гри (MVP_ROADMAP.md Е
     expect(!second.ok && second.errors[0].code).toBe('MARKET_LIMIT_EXCEEDED');
 
     // Ліміт ринку скидається з новим ходом.
-    session.endTurn();
+    endTurnClosingEvents(session);
     expect(settlement().marketTradedThisTurn).toEqual({});
     expect(checkSettlementInvariants(settlement(), config)).toEqual([]);
     expect(gameStateSchema.safeParse(JSON.parse(JSON.stringify(session.getSnapshot().state))).success).toBe(true);

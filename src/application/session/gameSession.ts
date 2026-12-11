@@ -1,3 +1,4 @@
+import { startCampaign } from '../../domain/campaign/campaign';
 import type { GameConfig } from '../../domain/config/gameConfig';
 import { createInitialGameState, type GameState } from '../../domain/game/gameState';
 import type { Result } from '../../domain/shared/result';
@@ -38,7 +39,8 @@ export function createGameSession(
   initialState: GameState = createInitialGameState(config),
   options: GameSessionOptions = {},
 ): GameSession {
-  let snapshot: GameSessionSnapshot = { state: initialState, lastReport: null, autosaveFailed: false };
+  // Нова гра чи збереження: цілі місії й події поточного ходу (вступ Яреми на 1-му ході).
+  let snapshot: GameSessionSnapshot = { state: startCampaign(initialState, config), lastReport: null, autosaveFailed: false };
   const listeners = new Set<() => void>();
   const publish = (next: GameSessionSnapshot) => {
     snapshot = next;

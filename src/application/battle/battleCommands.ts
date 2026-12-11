@@ -47,6 +47,15 @@ export function startBattleCommand(state: GameState, armyId: Id, target: GridPos
   const army = findArmy(state, armyId);
   if (!army) return fail(domainError('ARMY_NOT_FOUND', { armyId }));
   if (army.ownerId !== state.activePlayerId) return fail(domainError('NOT_OWNER', { armyId, playerId: state.activePlayerId }));
+  return openBattle(state, armyId, target, config);
+}
+
+/**
+ * Починає битву армії з сусідньою клітиною — і для гравця, і для AI на карті (Етап 7):
+ * якщо нападає суперник, AI робить свої активації, доки черга не дійде до гравця.
+ */
+export function openBattle(state: GameState, armyId: Id, target: GridPosition, config: GameConfig): Result<GameState> {
+  if (state.activeBattle) return fail(domainError('BATTLE_IN_PROGRESS', { battleId: state.activeBattle.id }));
   const allocated = allocateId(state, 'battle');
   const battle = startBattle(allocated.state, armyId, target, allocated.id, config);
   if (!battle.ok) return battle;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { strings } from '../../config/content/strings.uk';
 import type { RoutePlanView, WorldView } from '../../application/queries/worldView';
 import type { TurnReport } from '../../application/turn/endTurn';
@@ -69,6 +69,8 @@ interface MapPanelProps {
   onNotice: (message: string) => void;
   /** Другий клік по своєму замку — перехід до вкладки «Поселення». */
   onEnterSettlement: (settlementId: string) => void;
+  /** Панель цілей місії — першою в бічній колонці (Етап 7). */
+  objectives?: ReactNode;
 }
 
 /**
@@ -90,6 +92,7 @@ export function MapPanel({
   onMove,
   onNotice,
   onEnterSettlement,
+  objectives,
 }: MapPanelProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -473,6 +476,7 @@ export function MapPanel({
           />
           <p className="note">{t.controlsHint}</p>
         </section>
+        {objectives}
         {selected && (
           <section className="panel" aria-labelledby="castle-title" data-panel="castle">
             <h2 id="castle-title" className="panel__title">
@@ -611,7 +615,17 @@ function CellInfo({ view, cell, route, planned }: { view: WorldView; cell: GridP
               {t.guard}: {object.guardEstimate ? t.guardSizes[object.guardEstimate] : t.guardUnknown}
             </p>
           )}
+          {object.guarded && enemy?.stacks && (
+            <p className="note" data-guard-intel={object.id}>
+              {t.guardIntel}: {enemy.stacks.map((s) => `${strings.units[s.unitTypeId] ?? s.unitTypeId} ${s.count}`).join(', ')}
+            </p>
+          )}
         </>
+      )}
+      {enemy && !object && !settlement && (
+        <p className="cell-info__object" data-enemy-army={enemy.id}>
+          ⚔ {t.enemyArmy}: {enemy.sizeEstimate ? t.guardSizes[enemy.sizeEstimate] : t.guardUnknown}
+        </p>
       )}
       {action && <p className="cell-info__action">{action}</p>}
     </section>
