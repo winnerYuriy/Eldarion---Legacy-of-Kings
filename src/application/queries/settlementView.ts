@@ -41,8 +41,6 @@ export interface ResourceView {
 export interface SlotBuildingView {
   readonly id: Id;
   readonly definitionId: Id;
-  readonly status: 'constructing' | 'active';
-  readonly turnsRemaining: number;
   readonly workers: number;
   readonly maxWorkers: number;
   readonly canAddWorker: boolean;
@@ -57,7 +55,6 @@ export interface SlotView {
   readonly id: Id;
   readonly index: number;
   readonly state: 'locked' | 'empty' | 'building';
-  readonly unlockQueued: boolean;
   readonly building: SlotBuildingView | null;
 }
 
@@ -65,29 +62,18 @@ export interface BuildOptionView {
   readonly definitionId: Id;
   readonly tier: Tier;
   readonly cost: ResourceBundle;
-  readonly buildTime: number;
   readonly maxWorkers: number;
-  /** Можна поставити в чергу просто зараз (у вільний відкритий слот). */
+  /** Можна звести просто зараз (у вільний відкритий слот). */
   readonly available: boolean;
   /** Причини, з яких будівля недоступна, крім слота. */
   readonly blockedBy: readonly DomainErrorCode[];
   readonly missing: ResourceBundle;
 }
 
-export interface QueueEntryView {
-  readonly kind: 'build' | 'unlockSlot' | 'upgradeTier';
-  /** ID визначення будівлі, номер слота або цільовий рівень — залежно від `kind`. */
-  readonly target: string;
-  readonly turnsRemaining: number;
-  readonly inProgress: boolean;
-}
-
 export interface UpgradeView {
   readonly targetTier: Tier | null;
   readonly maxTierReached: boolean;
-  readonly queued: boolean;
   readonly cost: ResourceBundle;
-  readonly time: number;
   readonly activeBuildings: number;
   readonly minActiveBuildings: number;
   readonly missingBuildingIds: readonly Id[];
@@ -198,9 +184,8 @@ export interface SettlementView {
   readonly slots: readonly SlotView[];
   readonly buildOptions: readonly BuildOptionView[];
   readonly unlock: { readonly cost: ResourceBundle; readonly affordable: boolean };
-  readonly queue: readonly QueueEntryView[];
-  readonly queueLimit: number;
-  readonly queueFull: boolean;
+  /** Будівельну дію цього ходу ще не використано (I-28). */
+  readonly constructionAvailable: boolean;
   readonly upgrade: UpgradeView;
   readonly market: { readonly active: boolean; readonly limit: number; readonly offers: readonly MarketOfferView[] };
   readonly army: ArmyView;
@@ -208,10 +193,9 @@ export interface SettlementView {
 
 function slotViews(settlement: Settlement, config: GameConfig): SlotView[] {
   return settlement.slots.map((slot) => {
-    const unlockQueued = settlement.constructionQueue.some((t) => t.kind === 'unlockSlot' && t.slotId === slot.id);
     const instance = slot.buildingId === null ? undefined : settlement.buildings.find((b) => b.id === slot.buildingId);
     if (!instance) {
-      return { id: slot.id, index: slot.index, state: slot.unlocked ? 'empty' : 'locked', unlockQueued, building: null };
+      return { id: slot.id, index: slot.index, state: slot.unlocked ? 'empty' : 'locked', building: null };
     }
     const definition = findBuildingDefinition(config, instance.definitionId);
     const workers = assignedTo(settlement.population, instance.id);
@@ -221,12 +205,9 @@ function slotViews(settlement: Settlement, config: GameConfig): SlotView[] {
       id: slot.id,
       index: slot.index,
       state: 'building',
-      unlockQueued,
       building: {
         id: instance.id,
         definitionId: instance.definitionId,
-        status: instance.status,
-        turnsRemaining: instance.turnsRemaining,
         workers,
         maxWorkers,
         canAddWorker: active && workers < maxWorkers && settlement.population.unemployed > 0,
@@ -239,20 +220,19 @@ function slotViews(settlement: Settlement, config: GameConfig): SlotView[] {
   });
 }
 
-function buildOptions(settlement: Settlement, config: GameConfig, queueFull: boolean): BuildOptionView[] {
-  // Будівлі з нульовим часом (ратуша) існують від початку й не будуються.
+function buildOptions(settlement: Settlement, config: GameConfig): BuildOptionView[] {
+  // Ратуша існує від початку й не будується.
   return config.buildings
-    .filter((definition) => definition.buildTime > 0)
+    .filter((definition) => definition.buildable)
     .map((definition) => {
       const blockedBy: DomainErrorCode[] = buildingAvailabilityErrors(settlement, definition).map((e) => e.code);
-      if (queueFull) blockedBy.push('QUEUE_FULL');
+      if (settlement.builtThisTurn) blockedBy.push('ALREADY_BUILT_THIS_TURN');
       const missing = missingResources(settlement.resources, definition.cost);
       if (Object.keys(missing).length > 0) blockedBy.push('INSUFFICIENT_RESOURCES');
       return {
         definitionId: definition.id,
         tier: definition.tier,
         cost: definition.cost,
-        buildTime: definition.buildTime,
         maxWorkers: definition.maxWorkers,
         available: blockedBy.length === 0,
         blockedBy,
@@ -261,31 +241,12 @@ function buildOptions(settlement: Settlement, config: GameConfig, queueFull: boo
     });
 }
 
-function queueViews(settlement: Settlement): QueueEntryView[] {
-  return settlement.constructionQueue.map((task, index) => {
-    let target: string;
-    switch (task.kind) {
-      case 'build':
-        target = settlement.buildings.find((b) => b.id === task.buildingId)?.definitionId ?? task.buildingId;
-        break;
-      case 'unlockSlot':
-        target = String(settlement.slots.find((s) => s.id === task.slotId)?.index ?? task.slotId);
-        break;
-      case 'upgradeTier':
-        target = String(task.targetTier);
-        break;
-    }
-    return { kind: task.kind, target, turnsRemaining: task.turnsRemaining, inProgress: index === 0 };
-  });
-}
-
-function upgradeView(settlement: Settlement, config: GameConfig, queueFull: boolean): UpgradeView {
-  const queued = settlement.constructionQueue.some((t) => t.kind === 'upgradeTier');
+function upgradeView(settlement: Settlement, config: GameConfig): UpgradeView {
   const requirements = upgradeRequirements(settlement, config);
   const maxTierReached = !requirements || settlement.tier >= config.construction.maxSettlementTier;
   if (!requirements) {
     return {
-      targetTier: null, maxTierReached: true, queued, cost: {}, time: 0, activeBuildings: 0,
+      targetTier: null, maxTierReached: true, cost: {}, activeBuildings: 0,
       minActiveBuildings: 0, missingBuildingIds: [], requiresStoryCondition: false, affordable: false, canStart: false,
     };
   }
@@ -297,9 +258,8 @@ function upgradeView(settlement: Settlement, config: GameConfig, queueFull: bool
   return {
     ...requirements,
     maxTierReached,
-    queued,
     affordable,
-    canStart: !maxTierReached && !queued && !queueFull && affordable && requirementsMet,
+    canStart: !maxTierReached && !settlement.builtThisTurn && affordable && requirementsMet,
   };
 }
 
@@ -438,7 +398,6 @@ export function getSettlementView(state: GameState, settlementId: Id, config: Ga
   if (!settlement) return null;
 
   const capacity = storageCapacity(settlement, config);
-  const queueFull = settlement.constructionQueue.length >= config.construction.maxQueueLength;
   const unlockCost = slotUnlockCost(settlement, config);
   const marketActive = hasActiveMarket(settlement, config);
 
@@ -454,12 +413,10 @@ export function getSettlementView(state: GameState, settlementId: Id, config: Ga
       housing: housingCapacity(settlement, config),
     },
     slots: slotViews(settlement, config),
-    buildOptions: buildOptions(settlement, config, queueFull),
-    unlock: { cost: unlockCost, affordable: canAfford(settlement.resources, unlockCost) && !queueFull },
-    queue: queueViews(settlement),
-    queueLimit: config.construction.maxQueueLength,
-    queueFull,
-    upgrade: upgradeView(settlement, config, queueFull),
+    buildOptions: buildOptions(settlement, config),
+    unlock: { cost: unlockCost, affordable: canAfford(settlement.resources, unlockCost) && !settlement.builtThisTurn },
+    constructionAvailable: !settlement.builtThisTurn,
+    upgrade: upgradeView(settlement, config),
     market: {
       active: marketActive,
       limit: config.market.limitPerResourcePerTurn,

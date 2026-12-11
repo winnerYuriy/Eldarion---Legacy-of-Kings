@@ -22,6 +22,6 @@ describe('форматування для інтерфейсу', () => {
     expect(errorMessage([{ code: 'INSUFFICIENT_RESOURCES', details: { missing: { wood: 20 } } }])).toBe(
       'Не вистачає ресурсів: 🪵 20',
     );
-    expect(errorMessage([{ code: 'QUEUE_FULL' }])).toBe('Будівельна черга заповнена');
+    expect(errorMessage([{ code: 'ALREADY_BUILT_THIS_TURN' }])).toBe('Цього ходу вже будували: одна споруда за хід');
   });
 });

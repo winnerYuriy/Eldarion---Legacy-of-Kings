@@ -6,7 +6,7 @@ import { queueRecruitment } from '../../domain/army/recruitment';
 import type { GameConfig } from '../../domain/config/gameConfig';
 import {
   demolishBuilding,
-  startConstruction,
+  constructBuilding,
   unlockSlot,
   upgradeSettlement,
 } from '../../domain/construction/construction';
@@ -140,7 +140,7 @@ function applyToSettlement(
     case 'StartConstruction': {
       const allocated = allocateId(state, NEW_BUILDING_ID_PREFIX);
       return withSettlement(
-        startConstruction(settlement, command.slotId, command.definitionId, allocated.id, config),
+        constructBuilding(settlement, command.slotId, command.definitionId, allocated.id, config),
         allocated.state,
       );
     }

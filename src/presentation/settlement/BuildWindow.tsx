@@ -43,9 +43,6 @@ export function BuildWindow({ slotIndex, options, onBuild, onClose }: BuildWindo
                       {part.icon} {part.amount}
                     </span>
                   ))}
-                  <span className="cost">
-                    ⏳ {option.buildTime} {t.turnsShort}
-                  </span>
                 </p>
                 {reason && <p className="build-option__reason">{reason}</p>}
               </div>

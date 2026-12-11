@@ -8,7 +8,7 @@ import { BuildWindow } from './BuildWindow';
 import { WorkshopWindow } from './WorkshopWindow';
 import { DemolishWindow } from './DemolishWindow';
 import { costText } from './format';
-import { MarketPanel, QueuePanel, TurnReportPanel, UpgradePanel, type CompletedTask } from './SidePanels';
+import { ConstructionStatus, MarketPanel, TurnReportPanel, UpgradePanel } from './SidePanels';
 import { SlotCard } from './SlotCard';
 
 const t = strings.settlement;
@@ -16,12 +16,11 @@ const t = strings.settlement;
 interface SettlementPanelProps {
   view: SettlementView;
   lastReport: TurnReport | null;
-  describeTask: (task: CompletedTask) => string;
   run: (command: Record<string, unknown>) => boolean;
 }
 
 /** Вкладка «Поселення» (Етапи 3, 5): слоти, будівництво, працівники, військо, рівень, ринок. */
-export function SettlementPanel({ view, lastReport, describeTask, run }: SettlementPanelProps) {
+export function SettlementPanel({ view, lastReport, run }: SettlementPanelProps) {
   const [buildSlot, setBuildSlot] = useState<SlotView | null>(null);
   const [demolishSlot, setDemolishSlot] = useState<SlotView | null>(null);
   const [workshopId, setWorkshopId] = useState<string | null>(null);
@@ -32,6 +31,7 @@ export function SettlementPanel({ view, lastReport, describeTask, run }: Settlem
     <div className="settlement-layout">
       <section className="slots-panel" aria-labelledby="slots-title">
         <h2 id="slots-title" className="panel__title">{t.slotsTitle}</h2>
+        <ConstructionStatus view={view} />
         <div className="slots">
           {view.slots.map((slot) => (
             <SlotCard
@@ -51,8 +51,7 @@ export function SettlementPanel({ view, lastReport, describeTask, run }: Settlem
       </section>
 
       <aside className="side-panels">
-        <TurnReportPanel report={lastReport} settlementId={view.id} describeTask={describeTask} />
-        <QueuePanel view={view} />
+        <TurnReportPanel report={lastReport} settlementId={view.id} />
         <ArmyPanel army={view.army} onTransfer={(stackId) => run({ type: 'TransferStack', stackId })} />
         <UpgradePanel view={view} onUpgrade={() => run({ type: 'UpgradeSettlement' })} />
         <MarketPanel

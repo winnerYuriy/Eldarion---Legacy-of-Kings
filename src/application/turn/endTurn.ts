@@ -1,10 +1,9 @@
 import type { GameConfig } from '../../domain/config/gameConfig';
 import { progressOrders } from '../../domain/army/garrison';
-import { progressConstruction } from '../../domain/construction/construction';
 import type { EconomyReport } from '../../domain/economy/settlementEconomy';
 import { MORALE_MIN } from '../../domain/army/unitStack';
 import { movementAllowance, type GameState } from '../../domain/game/gameState';
-import type { ConstructionTask, EquipmentOrder, RecruitmentOrder } from '../../domain/settlement/settlement';
+import type { EquipmentOrder, RecruitmentOrder } from '../../domain/settlement/settlement';
 import { domainError } from '../../domain/shared/errors';
 import { fail, ok, type Result } from '../../domain/shared/result';
 import type { Id } from '../../domain/shared/schema';
@@ -17,7 +16,6 @@ const DEFICIT_MORALE_PENALTY = 5;
 
 export interface SettlementTurnReport {
   readonly economy: EconomyReport;
-  readonly completedConstruction: readonly ConstructionTask[];
   /** Готове спорядження цього ходу (крок 9). */
   readonly completedEquipment: readonly EquipmentOrder[];
   /** Новобранці, що прибули в гарнізон цього ходу (крок 10). */
@@ -39,7 +37,7 @@ export interface EndTurnResult {
  * Завершення ходу гравця (TECHNICAL_DESIGN.md §8). Поки реалізовано кроки, що
  * стосуються поселення:
  *   5–7, 11 — економічна фаза (виробництво, дохід, їжа, утримання, приріст);
- *   8 — будівельна черга;
+ *   8 — будівельної черги немає (I-28): будівництво миттєве, скидається лише дія ходу;
  *   скидання лімітів ринку за хід;
  *   12 — мораль армій за нестачу їжі чи золота (−5 за хід, не більше, I-23);
  *   відновлення запасу руху армій (§11) і героя після поразки (§13);
@@ -58,12 +56,12 @@ export function endPlayerTurn(state: GameState, config: GameConfig): Result<EndT
   const economy = resolveEconomyPhase(state, config);
   if (!economy.ok) return economy;
 
-  const construction = new Map<Id, readonly ConstructionTask[]>();
-  const settlements = economy.value.state.settlements.map((settlement) => {
-    const built = progressConstruction(settlement, config);
-    construction.set(settlement.id, built.completed);
-    return { ...built.settlement, marketTradedThisTurn: {} };
-  });
+  // Новий хід: знову доступні ліміт ринку й одна будівельна дія (I-28).
+  const settlements = economy.value.state.settlements.map((settlement) => ({
+    ...settlement,
+    marketTradedThisTurn: {},
+    builtThisTurn: false,
+  }));
 
   // Мораль: −5 за хід, якщо бракує їжі або золота на утримання; обидві нестачі
   // разом теж дають лише −5 (I-23).
@@ -98,7 +96,6 @@ export function endPlayerTurn(state: GameState, config: GameConfig): Result<EndT
     const completed = orders.completed[settlement.id];
     reports[settlement.id] = {
       economy: economyReport,
-      completedConstruction: construction.get(settlement.id) ?? [],
       completedEquipment: completed?.equipment ?? [],
       completedRecruitment: completed?.recruitment ?? [],
     };
