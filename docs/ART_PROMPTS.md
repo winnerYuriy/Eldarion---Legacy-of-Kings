@@ -1,8 +1,8 @@
 # ART_PROMPTS.md
 # ЕЛЬДАРІОН: СПАДОК КОРОЛІВ — промпти для Leonardo.ai
 
-**Версія:** 1.0 · 2026-12-02
-**Призначення:** промпти для зображень воїнів героя й розбійників, у стилі вже наявних спрайтів `incoming-art/units/shieldbearer.png` і `archer.png`.
+**Версія:** 1.1 · 2026-12-11
+**Призначення:** промпти для зображень воїнів героя й розбійників, у стилі вже наявних спрайтів `incoming-art/units/shieldbearer.png` і `archer.png` (§1–§5), і для ігрового світу в затишному яскравому стилі (§6).
 
 ## 1. Як генерувати
 
@@ -125,4 +125,88 @@ bandit archer, dark brown hooded cloak with a torn hem, cloth mask covering the 
 - **Варіанти тієї ж фігури:** взяти вдале зображення як **Character Reference** і генерувати з тим самим промптом, змінивши лише позу.
 - **Отаман Вепр** у місії особисто не з'являється, тож його зображення поки не потрібне.
 
-**Кінець документа ART_PROMPTS.md, версія 1.0.**
+## 6. Ігровий світ у затишному яскравому стилі
+
+**Референс:** `incoming-art/reference/cozy_world_style.webp` — яскраве село у фентезійному сеттингу з висоти пташиного польоту.
+
+**Що в ньому головне:**
+- **Ракурс:** камера високо, під кутом близько 45°, вид зверху-збоку; усе видно, нічого не перекрито.
+- **Манера:** чиста 2D-ілюстрація з чіткими контурами, як у детальному піксель-арті, але без видимих пікселів. Об'єми — м'які плавні тіні, без фотореалізму.
+- **Кольори:** насичена соковита зелень, медово-жовті солом'яні дахи, теплий бурий брус, бірюзова прозора вода, сірі камені з мохом.
+- **Світло:** тепле надвечірнє сонце зліва згори, м'які теплі тіні, ліхтарі світяться.
+- **Густий ліс** по краях кадру: ялини, берези, дуби.
+- **Багато дрібних деталей:** квіти, гриби, ягідні кущі, пеньки, колоди, бочки, тини, дим із димарів, лілії на воді.
+- **Настрій:** затишно й привітно, навіть небезпечні місця не похмурі.
+
+**Увага:** цей стиль яскравіший і казковіший за нинішніх воїнів (§2: «muted earthy colors», без мультяшності) і за заставку меню. Якщо світ малювати так, воїнів теж варто перемалювати в цьому стилі, інакше вони виглядатимуть чужими на карті.
+
+### 6.1. Як генерувати
+
+- **Модель:** Lucid Origin або Leonardo Phoenix.
+- **Style Reference:** завантажити `cozy_world_style.webp`, сила — Mid (High, якщо стиль «пливе»).
+- **Формат:** сцени — 16:9 (наприклад, 1472 × 832); окремі об'єкти — 1:1; тайли землі — 1:1.
+- **Промпт:** опис сцени чи об'єкта (§6.3–§6.5) + спільний блок стилю (§6.2). Негативний промпт — у поле **Negative Prompt**.
+- На референсі є написи й кнопки інтерфейсу — негативний промпт їх прибирає. Якщо написи все одно з'являються, знизити силу Style Reference.
+
+### 6.2. Спільні блоки
+
+**Стиль світу (додавати в кінець кожного промпту):**
+
+```
+cozy bright fantasy game environment art, high-angle three-quarter top-down view, detailed hand-painted 2D illustration with crisp clean outlines, pixel-art-inspired sharpness without visible pixels, lush saturated greens, warm golden afternoon sunlight from the upper left, soft warm shadows, honey-yellow thatched roofs, warm brown timber, clear turquoise water, grey mossy rocks, dense forest of pines, birches and oaks, winding dirt paths, many small charming details: wildflowers, mushrooms, berry bushes, stumps, log piles, barrels, wattle fences, chimney smoke, cheerful inviting mood, medieval Eastern European countryside
+```
+
+**Негативний промпт:**
+
+```
+text, letters, words, labels, wooden signs with writing, user interface, UI, buttons, joystick, health bar, resource counters, icons, minimap, frame, border, watermark, logo, signature, photo, photorealistic, 3d render, dark, gloomy, desaturated, muted colors, night, heavy fog, blurry, lowres, noisy, fisheye, tilted horizon, modern buildings, cars, power lines, crowd of people, close-up character
+```
+
+### 6.3. Сцени
+
+**Ешфорд — поселення гравця** (тло екрана поселення, 16:9):
+
+```
+a small fortified frontier village called Ashford on the bank of a river, a sturdy wooden palisade with two watchtowers, a modest stone keep with blue banners bearing a golden sun, a timber town hall with a bell tower in the centre, timber-framed cottages with thatched roofs, a farm with a golden wheat field, a vegetable garden and a scarecrow, cows and sheep in a fenced pasture, a water mill with a turning wheel, a wooden bridge over the river, a small quarry with cut stone blocks and a mine cart, several empty cleared building plots marked with low wattle fences, a few tiny villagers at work
+```
+
+**Долина Ешфорда — огляд краю** (заставка завантаження чи мапа місії, 16:9):
+
+```
+wide panoramic view of a green frontier valley, a winding turquoise river from the north with a wooden bridge and a shallow ford, a small walled village with blue sun banners on the western bank, rolling hills in the middle with an iron mine entrance, wooden supports and ore carts, a lumber camp with log piles in a dense forest to the south, a rocky outcrop with a stone quarry, a bandit camp hidden among grey rocky hills in the east with dark red banners showing a black boar head, dirt roads connecting everything, distant blue mountains on the horizon
+```
+
+### 6.4. Об'єкти для глобальної карти
+
+**Додати до кожного промпту об'єкта (перед блоком стилю §6.2):**
+
+```
+single isolated map object, centered, standing on a small round patch of grass, plain light background, nothing else around
+```
+
+І прибрати з блоку стилю `dense forest of pines, birches and oaks, winding dirt paths`, щоб навколо не з'являвся ліс.
+
+| Об'єкт | Файл | Промпт |
+|---|---|---|
+| Фортеця Ешфорд | `map/town.png` | `small fortified village with a wooden palisade, a stone keep and two thatched cottages, blue banners with a golden sun` |
+| Лігво розбійників | `map/fortress.png` | `bandit hideout among grey rocks, a crude log stockade with sharpened stakes, a smoky campfire and a tattered tent, dark red banner with a black boar head` |
+| Залізна шахта | `map/mine_iron.png` | `iron mine entrance in a rocky hillside, wooden support beams, a mine cart with dark ore on rails, a small pile of iron ore` |
+| Лісовий табір | `map/mine_wood.png` | `woodcutters' camp, a small timber hut, neat stacks of logs, a chopping block with an axe, a few cut stumps` |
+| Каменоломня | `map/mine_stone.png` | `small stone quarry, a cut grey rock face, stacked stone blocks, a wooden crane and a cart` |
+| Ялини | `map/deco/pine_1.png` | `a cluster of three tall dark green fir trees` |
+| Береза й дуб | `map/deco/oak_1.png` | `a round leafy oak tree and a white birch tree together` |
+| Пагорб | `map/deco/hill.png` | `a low grassy hill with a few grey rocks and wildflowers` |
+| Гора | `map/deco/mountain_big.png` | `a steep grey rocky mountain with green moss and a few fir trees at the base` |
+| Очерет | `map/deco/reeds.png` | `a small marshy puddle with cattails, reeds and lily pads` |
+
+### 6.5. Тайли землі
+
+Зараз траву, воду, болото й дорогу малює код (`terrainPainter.ts`). Щоб замінити їх текстурами, треба окрема зміна в коді. Промпти — на випадок, якщо вирішимо це зробити (формат 1:1):
+
+```
+seamless tileable top-down texture of <ground>, flat even lighting, no objects, no perspective, hand-painted 2D game texture, saturated cozy colors
+```
+
+Замість `<ground>`: `lush green grass with tiny wildflowers` (трава), `packed light brown dirt road with small pebbles` (дорога), `clear turquoise shallow water with soft ripples` (вода), `muddy green swamp with small puddles and moss` (болото).
+
+**Кінець документа ART_PROMPTS.md, версія 1.1.**
