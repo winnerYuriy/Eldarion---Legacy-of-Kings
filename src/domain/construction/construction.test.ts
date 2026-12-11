@@ -9,6 +9,7 @@ import type { Result } from '../shared/result';
 import {
   constructBuilding,
   demolishBuilding,
+  finishQueuedConstruction,
   slotUnlockCost,
   unlockSlot,
   upgradeRequirements,
@@ -178,5 +179,51 @@ describe('підвищення рівня I → II (GAME_BALANCE.md §6)', () =>
     expect(s.slots.filter((slot) => slot.unlocked).map((slot) => slot.id)).toEqual([
       'slot-1', 'slot-2', 'slot-3', 'slot-4', 'slot-5', 'slot-6', 'slot-7',
     ]);
+  });
+});
+
+describe('finishQueuedConstruction — стара черга зі збережень (I-28)', () => {
+  /** Рівень I з казармою; склад будується в slot-6; у черзі ще розчистка й підвищення. */
+  function legacy(queue: Settlement['constructionQueue']): Settlement {
+    const base = rich(withActiveBuilding(start(), 'barracks', 'slot-5'));
+    return {
+      ...base,
+      slots: base.slots.map((slot) => (slot.id === 'slot-6' ? { ...slot, unlocked: true, buildingId: 'bld-9' } : slot)),
+      buildings: [...base.buildings, { id: 'bld-9', definitionId: 'warehouse', slotId: 'slot-6', status: 'constructing', turnsRemaining: 1 }],
+      constructionQueue: queue,
+    };
+  }
+
+  it('будівля, розчистка й підвищення добудовуються по порядку', () => {
+    const done = finishQueuedConstruction(legacy([
+      { kind: 'build', buildingId: 'bld-9', turnsRemaining: 1 },
+      { kind: 'unlockSlot', slotId: 'slot-7', turnsRemaining: 1 },
+      { kind: 'upgradeTier', targetTier: 2, turnsRemaining: 4 },
+    ]), config);
+    expect(done.constructionQueue).toEqual([]);
+    expect(done.builtThisTurn).toBe(false);
+    expect(done.buildings.find((b) => b.id === 'bld-9')).toMatchObject({ status: 'active', turnsRemaining: 0 });
+    expect(done.tier).toBe(2);
+    expect(done.slots.find((s) => s.id === 'slot-7')?.unlocked).toBe(true);
+    expect(done.slots.filter((s) => s.unlocked)).toHaveLength(7);
+    expect(checkSettlementInvariants(done, config)).toEqual([]);
+  });
+
+  it('розчистка після підвищення в черзі: підвищення її не «дарує», а потім вона застосовується', () => {
+    const done = finishQueuedConstruction(legacy([
+      { kind: 'build', buildingId: 'bld-9', turnsRemaining: 1 },
+      { kind: 'upgradeTier', targetTier: 2, turnsRemaining: 4 },
+      { kind: 'unlockSlot', slotId: 'slot-7', turnsRemaining: 1 },
+    ]), config);
+    // Підвищення відкриває до 7, пропускаючи оплачену slot-7 (відкриває slot-8), потім розчистка — slot-7.
+    expect(done.slots.filter((s) => s.unlocked).map((s) => s.id)).toEqual([
+      'slot-1', 'slot-2', 'slot-3', 'slot-4', 'slot-5', 'slot-6', 'slot-7', 'slot-8',
+    ]);
+    expect(checkSettlementInvariants(done, config)).toEqual([]);
+  });
+
+  it('порожня черга нічого не змінює', () => {
+    const s = start();
+    expect(finishQueuedConstruction(s, config)).toEqual(s);
   });
 });

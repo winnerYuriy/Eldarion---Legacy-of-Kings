@@ -1,4 +1,5 @@
 import { startCampaign } from '../../domain/campaign/campaign';
+import { finishQueuedConstruction } from '../../domain/construction/construction';
 import type { GameConfig } from '../../domain/config/gameConfig';
 import { createInitialGameState, type GameState } from '../../domain/game/gameState';
 import type { Result } from '../../domain/shared/result';
@@ -39,8 +40,10 @@ export function createGameSession(
   initialState: GameState = createInitialGameState(config),
   options: GameSessionOptions = {},
 ): GameSession {
-  // Нова гра чи збереження: цілі місії й події поточного ходу (вступ Яреми на 1-му ході).
-  let snapshot: GameSessionSnapshot = { state: startCampaign(initialState, config), lastReport: null, autosaveFailed: false };
+  // Нова гра чи збереження: стара будівельна черга добудовується (I-28), далі цілі місії
+  // й події поточного ходу (вступ Яреми на 1-му ході).
+  const loaded = withFinishedConstruction(initialState, config);
+  let snapshot: GameSessionSnapshot = { state: startCampaign(loaded, config), lastReport: null, autosaveFailed: false };
   const listeners = new Set<() => void>();
   const publish = (next: GameSessionSnapshot) => {
     snapshot = next;
@@ -87,4 +90,9 @@ export function createGameSession(
       return { ok: true, value: result.value.report };
     },
   };
+}
+
+/** Старі збереження: будівельну чергу кожного поселення добудовано одразу (I-28). */
+function withFinishedConstruction(state: GameState, config: GameConfig): GameState {
+  return { ...state, settlements: state.settlements.map((settlement) => finishQueuedConstruction(settlement, config)) };
 }

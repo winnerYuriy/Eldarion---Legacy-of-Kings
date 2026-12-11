@@ -243,6 +243,41 @@ function applyTierUpgrade(
 }
 
 /* ------------------------------------------------------------------ */
+/* Старі збереження                                                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Добудовує колишню будівельну чергу зі старого збереження (I-28): усі завдання
+ * застосовуються по порядку одразу. Підвищення рівня не відкриває «безкоштовно»
+ * ділянки, розчистку яких уже оплачено далі в черзі.
+ */
+export function finishQueuedConstruction(settlement: Settlement, config: GameConfig): Settlement {
+  if (settlement.constructionQueue.length === 0) return settlement;
+  let next: Settlement = settlement;
+  settlement.constructionQueue.forEach((task, index) => {
+    switch (task.kind) {
+      case 'build':
+        next = {
+          ...next,
+          buildings: next.buildings.map((b) => (b.id === task.buildingId ? { ...b, status: 'active', turnsRemaining: 0 } : b)),
+        };
+        break;
+      case 'unlockSlot':
+        next = { ...next, slots: next.slots.map((s) => (s.id === task.slotId ? { ...s, unlocked: true } : s)) };
+        break;
+      case 'upgradeTier': {
+        const reserved = new Set(
+          settlement.constructionQueue.slice(index + 1).flatMap((t) => (t.kind === 'unlockSlot' ? [t.slotId] : [])),
+        );
+        next = applyTierUpgrade(next, task.targetTier, config, reserved);
+        break;
+      }
+    }
+  });
+  return { ...next, constructionQueue: [], builtThisTurn: false };
+}
+
+/* ------------------------------------------------------------------ */
 /* Демонтаж                                                            */
 /* ------------------------------------------------------------------ */
 

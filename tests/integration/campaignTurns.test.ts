@@ -290,6 +290,25 @@ describe('стан і конфігурація кампанії', () => {
     expect(pending(session)).toEqual([]);
   });
 
+  it('збереження зі старою будівельною чергою: усе добудовано на старті сесії (I-28)', () => {
+    const initial = createInitialGameState(config);
+    const fort = initial.settlements[0]!;
+    const old = {
+      ...initial,
+      settlements: [{
+        ...fort,
+        slots: fort.slots.map((slot) => (slot.id === 'slot-5' ? { ...slot, buildingId: 'bld-1' } : slot)),
+        buildings: [...fort.buildings, { id: 'bld-1', definitionId: 'barracks', slotId: 'slot-5', status: 'constructing' as const, turnsRemaining: 2 }],
+        constructionQueue: [{ kind: 'build' as const, buildingId: 'bld-1', turnsRemaining: 2 }],
+      }],
+    };
+    const session = createGameSession(config, gameStateSchema.parse(JSON.parse(JSON.stringify(old))));
+    const loaded = state(session).settlements[0]!;
+    expect(loaded.constructionQueue).toEqual([]);
+    expect(loaded.buildings.find((b) => b.id === 'bld-1')?.status).toBe('active');
+    expect(loaded.builtThisTurn).toBe(false);
+  });
+
   it('цілі й події перевіряються на биті посилання', () => {
     const broken = {
       ...rawConfig,
