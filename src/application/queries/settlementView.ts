@@ -22,7 +22,9 @@ import {
 import { findHero, findSettlement, type GameState } from '../../domain/game/gameState';
 import { assignedTo } from '../../domain/population/population';
 import { housingCapacity, storageCapacity } from '../../domain/settlement/capacity';
-import { activeBuildings, type Settlement } from '../../domain/settlement/settlement';
+import { activeBuildings, type BuildingInstance, type Settlement } from '../../domain/settlement/settlement';
+import type { BuildingDefinition } from '../../domain/construction/buildingDefinition';
+import { marketLimit, maxWorkersAt, storageBonusAt, upgradeBuildingErrors, upgradeCost } from '../../domain/construction/buildingLevels';
 import type { DomainErrorCode } from '../../domain/shared/errors';
 import type { Id, Tier } from '../../domain/shared/schema';
 import { economyContextFor } from '../turn/economyPhase';
@@ -38,9 +40,29 @@ export interface ResourceView {
   readonly capacity: number;
 }
 
+/** Що змінить покращення будівлі (I-28, §7.2). */
+export interface UpgradeEffectView {
+  readonly kind: 'workers' | 'storage' | 'market';
+  readonly from: number;
+  readonly to: number;
+}
+
+/** Покращення будівлі на наступний рівень. */
+export interface BuildingUpgradeView {
+  readonly targetLevel: number;
+  readonly cost: ResourceBundle;
+  readonly missing: ResourceBundle;
+  readonly available: boolean;
+  /** Причини, з яких покращити зараз не можна. */
+  readonly blockedBy: readonly DomainErrorCode[];
+  readonly effects: readonly UpgradeEffectView[];
+}
+
 export interface SlotBuildingView {
   readonly id: Id;
   readonly definitionId: Id;
+  /** Рівень будівлі I–III (I-28). */
+  readonly level: number;
   readonly workers: number;
   readonly maxWorkers: number;
   readonly canAddWorker: boolean;
@@ -49,6 +71,8 @@ export interface SlotBuildingView {
   readonly refund: ResourceBundle;
   /** Замовлення в черзі будівлі — знесення їх скасує (I-25). */
   readonly pendingOrders: number;
+  /** null — будівля не покращується (ратуша) або вже найвищого рівня. */
+  readonly upgrade: BuildingUpgradeView | null;
 }
 
 export interface SlotView {
@@ -199,7 +223,7 @@ function slotViews(settlement: Settlement, config: GameConfig): SlotView[] {
     }
     const definition = findBuildingDefinition(config, instance.definitionId);
     const workers = assignedTo(settlement.population, instance.id);
-    const maxWorkers = definition?.maxWorkers ?? 0;
+    const maxWorkers = definition ? maxWorkersAt(definition, instance.level, config) : 0;
     const active = instance.status === 'active';
     return {
       id: slot.id,
@@ -208,16 +232,47 @@ function slotViews(settlement: Settlement, config: GameConfig): SlotView[] {
       building: {
         id: instance.id,
         definitionId: instance.definitionId,
+        level: instance.level,
         workers,
         maxWorkers,
         canAddWorker: active && workers < maxWorkers && settlement.population.unemployed > 0,
         canRemoveWorker: workers > 0,
         demolishable: active && (definition?.demolishable ?? false),
-        refund: definition ? demolishRefund(definition, config) : {},
+        refund: definition ? demolishRefund(definition, instance.level, config) : {},
         pendingOrders: ordersOf(settlement, instance.id).length,
+        upgrade: definition ? buildingUpgradeView(settlement, instance, definition, config) : null,
       },
     };
   });
+}
+
+function buildingUpgradeView(
+  settlement: Settlement,
+  building: BuildingInstance,
+  definition: BuildingDefinition,
+  config: GameConfig,
+): BuildingUpgradeView | null {
+  if (!definition.upgradeable || building.level >= config.buildingLevels.maxLevel) return null;
+  const targetLevel = building.level + 1;
+  const cost = upgradeCost(definition, targetLevel, config);
+  const missing = missingResources(settlement.resources, cost);
+  const blockedBy: DomainErrorCode[] = [];
+  if (settlement.builtThisTurn) blockedBy.push('ALREADY_BUILT_THIS_TURN');
+  if (building.status !== 'active') blockedBy.push('BUILDING_NOT_ACTIVE');
+  blockedBy.push(...upgradeBuildingErrors(settlement, building, definition, config).map((e) => e.code));
+  if (Object.keys(missing).length > 0) blockedBy.push('INSUFFICIENT_RESOURCES');
+
+  const effects: UpgradeEffectView[] = [];
+  const add = (kind: UpgradeEffectView['kind'], from: number, to: number) => {
+    if (to > from) effects.push({ kind, from, to });
+  };
+  add('workers', maxWorkersAt(definition, building.level, config), maxWorkersAt(definition, targetLevel, config));
+  add('storage', storageBonusAt(definition, building.level, config), storageBonusAt(definition, targetLevel, config));
+  if (definition.market) {
+    const limitAt = (level: number) => Math.floor(config.market.limitPerResourcePerTurn * (config.buildingLevels.marketLimitFactor[level - 1] ?? 1));
+    add('market', limitAt(building.level), limitAt(targetLevel));
+  }
+  return { targetLevel, cost, missing, available: blockedBy.length === 0, blockedBy, effects };
 }
 
 function buildOptions(settlement: Settlement, config: GameConfig): BuildOptionView[] {
@@ -419,7 +474,7 @@ export function getSettlementView(state: GameState, settlementId: Id, config: Ga
     upgrade: upgradeView(settlement, config),
     market: {
       active: marketActive,
-      limit: config.market.limitPerResourcePerTurn,
+      limit: marketLimit(settlement, config),
       offers: RESOURCE_TYPES.flatMap((resource) => {
         const price = config.market.prices[resource];
         return price ? [{ resource, ...price, remaining: remainingTradeLimit(settlement, resource, config) }] : [];

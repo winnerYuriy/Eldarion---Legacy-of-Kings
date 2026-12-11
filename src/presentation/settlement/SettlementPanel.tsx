@@ -46,6 +46,7 @@ export function SettlementPanel({ view, lastReport, run }: SettlementPanelProps)
               onUnassign={(buildingId) => run({ type: 'UnassignWorker', buildingId, count: 1 })}
               onDemolish={setDemolishSlot}
               onOpen={slot.building && workshopIds.has(slot.building.id) ? setWorkshopId : undefined}
+              onUpgrade={(buildingId) => run({ type: 'UpgradeBuilding', buildingId })}
             />
           ))}
         </div>

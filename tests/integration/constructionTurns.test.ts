@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { endTurnClosingEvents, withoutCampaignPressure } from './sessionHelpers';
 import { getSettlementView } from '../../src/application/queries/settlementView';
 import { createGameSession } from '../../src/application/session/gameSession';
-import { gameStateSchema } from '../../src/domain/game/gameState';
+import { createInitialGameState, gameStateSchema } from '../../src/domain/game/gameState';
 import { checkSettlementInvariants } from '../../src/domain/settlement/invariants';
 import { loadGameConfig } from '../../src/infrastructure/config/loadGameConfig';
 
@@ -102,5 +102,43 @@ describe('будівництво через сесію гри (MVP_ROADMAP.md Е
     expect(!result.ok && result.errors[0].code).toBe('SLOT_LOCKED');
     expect(session.getSnapshot()).toBe(before);
     expect(notified).toBe(0);
+  });
+});
+
+describe('рівні будівель через сесію (I-28, специфікація §7.2)', () => {
+  const richTier2 = () => {
+    const start = createInitialGameState(config);
+    const fort = { ...start.settlements[0]!, tier: 2 as const, resources: { gold: 900, wood: 200, stone: 200, iron: 50, food: 200 } };
+    return { ...start, settlements: [fort] };
+  };
+
+  it('покращення ферми на фортеці II: рівень II, 15 робочих місць; хід використано', () => {
+    const session = createGameSession(config, richTier2());
+    expect(session.execute({ type: 'UpgradeBuilding', settlementId: FORT, buildingId: 'building-2' }).ok).toBe(true);
+    const farm = getSettlementView(session.getSnapshot().state, FORT, config)!.slots[1]!.building!;
+    expect(farm).toMatchObject({ level: 2, maxWorkers: 15 });
+    expect(farm.upgrade).toMatchObject({ targetLevel: 3, available: false });
+    expect(farm.upgrade!.blockedBy).toContain('ALREADY_BUILT_THIS_TURN');
+  });
+
+  it('до покращення запит показує ціну й ефект: робочих місць 10 → 15', () => {
+    const farm = getSettlementView(richTier2(), FORT, config)!.slots[1]!.building!;
+    expect(farm.upgrade).toMatchObject({ targetLevel: 2, available: true, cost: { gold: 120, wood: 45, stone: 20 } });
+    expect(farm.upgrade!.effects).toEqual([{ kind: 'workers', from: 10, to: 15 }]);
+  });
+
+  it('на фортеці I покращення ферми недоступне (TIER_TOO_LOW); ратуша не покращується', () => {
+    const view = getSettlementView(createGameSession(config).getSnapshot().state, FORT, config)!;
+    expect(view.slots[1]!.building!.upgrade).toMatchObject({ targetLevel: 2, available: false });
+    expect(view.slots[1]!.building!.upgrade!.blockedBy).toContain('TIER_TOO_LOW');
+    expect(view.slots[0]!.building!.upgrade).toBeNull();
+    expect(view.slots[1]!.building!.level).toBe(1);
+  });
+
+  it('старе збереження без рівнів будівель завантажується: усі будівлі рівня I', () => {
+    const raw = JSON.parse(JSON.stringify(createInitialGameState(config))) as { settlements: { buildings: Record<string, unknown>[] }[] };
+    for (const building of raw.settlements[0]!.buildings) delete building.level;
+    const parsed = gameStateSchema.parse(raw);
+    expect(parsed.settlements[0]!.buildings.every((b) => b.level === 1)).toBe(true);
   });
 });

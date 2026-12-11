@@ -984,6 +984,18 @@ kbd {
   color: var(--c-text);
 }
 
+.slot__level {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  color: var(--c-gold);
+}
+
+.slot__upgrade {
+  font-size: 0.72rem;
+}
+
 .slot__status {
   margin: 0;
   font-family: var(--font-ui);
