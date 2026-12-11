@@ -1,7 +1,7 @@
 # ART_PROMPTS.md
 # ЕЛЬДАРІОН: СПАДОК КОРОЛІВ — промпти для Leonardo.ai
 
-**Версія:** 1.2 · 2026-12-11
+**Версія:** 1.3 · 2026-12-11
 **Призначення:** промпти для зображень воїнів героя й розбійників, у стилі вже наявних спрайтів `incoming-art/units/shieldbearer.png` і `archer.png` (§1–§5), і для ігрового світу в затишному яскравому стилі (§6).
 
 ## 1. Як генерувати
@@ -164,7 +164,7 @@ text, letters, words, labels, wooden signs with writing, user interface, UI, but
 
 ### 6.3. Сцени
 
-**Ешфорд — поселення гравця** (тло екрана поселення, 16:9):
+**Ешфорд — поселення гравця** (огляд міста, 16:9; для екрана поселення — тло без будівель, §6.7):
 
 ```
 a small fortified frontier village called Ashford on the bank of a river, a sturdy wooden palisade with two watchtowers, a modest stone keep with blue banners bearing a golden sun, a timber town hall with a bell tower in the centre, timber-framed cottages with thatched roofs, a farm with a golden wheat field, a vegetable garden and a scarecrow, cows and sheep in a fenced pasture, a water mill with a turning wheel, a wooden bridge over the river, a small quarry with cut stone blocks and a mine cart, several empty cleared building plots marked with low wattle fences, a few tiny villagers at work
@@ -235,4 +235,71 @@ single game resource icon, chunky cartoon shape with a thick dark brown outline,
 | Населення | `population.png` | `two cheerful villager heads side by side, a man in a blue hood and a woman with a green headscarf, simple shoulders` |
 
 
-**Кінець документа ART_PROMPTS.md, версія 1.2.**
+### 6.7. Екран поселення: мальоване село
+
+**Референс стилю:** `incoming-art/reference/cozy_village_style.webp` — розбудоване село від власника (2026-12-11). Його беремо **лише за зразок стилю**: на екрані поселення тло без будівель, а кожна будівля — окрема картинка свого рівня. Так село росте на очах.
+
+**Налаштування:**
+- Style Reference — `cozy_village_style.webp`, сила Mid (High, якщо стиль «пливе»).
+- Тло — 16:9 (1472 × 832); будівлі й ділянки — 1:1 (1024 × 1024).
+- Результат класти в `incoming-art/settlement/<файл>.png`. Фон будівель прибирає `tools/cutout-units.py` (без «тіні знизу»); у грі вони лежать у `public/assets/images/settlement/<файл>.webp`.
+- Поки картинки немає, гра малює заглушку (кругла табличка з емодзі й рівнем), тож картинки можна додавати поступово.
+
+#### Тло `village_bg` (16:9)
+
+Розмітка ділянок у грі — `src/config/content/villageLayout.ts`; промпт описує ті самі місця. Коли тло буде готове, координати ділянок підженуться під нього.
+
+```
+the same cozy frontier village site seen from high above, but with NO buildings yet: a ring of sharpened log palisade around a large grassy area, two empty wooden watchtower platforms on the left and right walls, an open timber gate in the middle of the bottom wall, a turquoise river with a small wooden bridge in the bottom right corner outside the wall, dense forest of pines and birches all around the edges, a packed-earth village square with a stone well in the exact centre, winding dirt paths from the square to fifteen empty grassy clearings: five clearings in an arc across the upper part, two on the left and two on the right at middle height, six across the lower part on both sides of the path to the gate, each clearing a flat open patch of short grass big enough for one house, wildflowers, stumps and log piles between clearings, a few tiny villagers walking on the paths
+```
+
++ блок стилю §6.2. **Негативний промпт** — §6.2 і додатково: `houses, huts, cottages, barns, mills, towers inside the walls, castle, keep, farm fields, buildings on the clearings, crowd`.
+
+#### Спільний блок для будівель і ділянок (додавати перед блоком стилю §6.2)
+
+```
+single isolated building, centered, standing on a small square patch of packed earth with a few tufts of grass at the corners, the same high-angle three-quarter view as a village map, the whole building visible, plain light background, nothing else around
+```
+
+І прибрати з блоку стилю `dense forest of pines, birches and oaks, winding dirt paths`, як у §6.4.
+
+**Рівні будівель** — однаковий ракурс і розмір ділянки на всіх трьох:
+- **I** — скромна дерев'яна будівля, солом'яний дах, тин;
+- **II** — більша, на кам'яному фундаменті, гонтовий дах, ганок, бочки й ящики;
+- **III** — кам'яно-дерев'яна, черепичний дах, синьо-золоті прапори з сонцем, ліхтарі, багато дрібних деталей.
+
+Ратуша росте з фортецею: `town_hall_1`–`town_hall_3` — рівні фортеці I–III.
+
+| Файл | Промпт (опис будівлі) |
+|---|---|
+| `town_hall_1` | `a small timber village hall with a thatched roof and a tiny wooden bell turret, a bench by the door` |
+| `town_hall_2` | `a two-storey timber-framed town hall on a stone foundation, shingle roof, a wooden bell tower, a porch with a blue banner` |
+| `town_hall_3` | `a grand stone and timber town hall, red tiled roof, a tall bell tower with a golden sun weather vane, blue banners with a golden sun, lanterns` |
+| `farm_1` | `a small thatched farmhouse with a tiny wheat field and a scarecrow` |
+| `farm_2` | `a larger farmhouse on a stone foundation with a barn, a golden wheat field and a vegetable garden` |
+| `farm_3` | `a prosperous stone and timber farmstead with a big barn, a granary, wide golden wheat fields, a blue sun banner` |
+| `sawmill_1` | `a small open woodcutter shed with a saw horse and a pile of logs` |
+| `sawmill_2` | `a timber sawmill on a stone base with a big two-man saw, stacked planks and logs` |
+| `sawmill_3` | `a large sawmill with a water-driven saw wheel, a covered timber yard full of planks, a blue sun banner` |
+| `quarry_1` | `a small rocky outcrop with a few cut stone blocks and a wooden wheelbarrow` |
+| `quarry_2` | `a stone quarry with a cut rock face, a wooden crane and stacked blocks` |
+| `quarry_3` | `a deep stone quarry with terraces, a big wooden crane, a mine cart on rails, neat rows of blocks, a blue sun banner` |
+| `iron_mine_1` | `a small mine entrance in a rocky mound with two wooden support beams and a pile of dark ore` |
+| `iron_mine_2` | `a mine entrance with a timber frame, a mine cart on short rails, a small smelting hut` |
+| `iron_mine_3` | `a large iron mine with a stone portal, rails and carts, a smelting furnace with glowing fire, a blue sun banner` |
+| `warehouse_1` | `a small thatched storage shed with sacks, barrels and crates` |
+| `warehouse_2` | `a long timber storehouse on a stone foundation with a loading door and stacked goods` |
+| `warehouse_3` | `a big stone and timber warehouse with two loading doors, a pulley hoist, many barrels and crates, a blue sun banner` |
+| `barracks_1` | `a small timber guardhouse with a weapon rack of spears and a straw training dummy` |
+| `barracks_2` | `a larger barracks on a stone foundation with a fenced training yard, weapon racks and shields` |
+| `barracks_3` | `a stone and timber barracks with a watchtower, a training yard with archery targets, blue banners with a golden sun` |
+| `forge_1` | `a small open smithy with an anvil, a stone hearth with glowing coals and a bellows` |
+| `forge_2` | `a timber forge on a stone base with a tall chimney, an anvil, weapons cooling in a barrel` |
+| `forge_3` | `a large stone forge with two chimneys and bright glowing furnaces, racks of swords and armour, a blue sun banner` |
+| `market_1` | `two small wooden market stalls with striped awnings, baskets of vegetables and bread` |
+| `market_2` | `a small market square with several stalls, a timber trading hall and crates of goods` |
+| `market_3` | `a busy stone market hall with arches, colourful stalls around it, scales and goods, blue sun banners` |
+| `plot_empty` | `an empty cleared building plot of bare earth with a low wattle fence around it and a few wooden stakes` |
+| `plot_locked` | `a small patch overgrown with thick bushes, brambles, tall grass and a fallen log` |
+
+**Кінець документа ART_PROMPTS.md, версія 1.3.**
