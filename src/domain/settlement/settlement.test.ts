@@ -19,6 +19,7 @@ const barracks = (id = 'building-new'): BuildingInstance => ({
   slotId: 'slot-5',
   status: 'active',
   turnsRemaining: 0,
+  level: 1,
 });
 
 describe('createInitialSettlement (GAME_BALANCE.md §3.1)', () => {

@@ -1,3 +1,4 @@
+import { housingAt, maxWorkersAt } from '../construction/buildingLevels';
 import { findBuildingDefinition, findSettlementTier, type GameConfig } from '../config/gameConfig';
 import { checkPopulationInvariants } from '../population/population';
 import { domainError, type DomainError } from '../shared/errors';
@@ -91,7 +92,8 @@ function checkWorkersAndHousing(settlement: Settlement, config: GameConfig): Dom
 
   for (const building of settlement.buildings) {
     if (building.status === 'active') {
-      housing += findBuildingDefinition(config, building.definitionId)?.housing ?? 0;
+      const definition = findBuildingDefinition(config, building.definitionId);
+      housing += definition ? housingAt(definition, settlement.tier, config) : 0;
     }
   }
 
@@ -101,7 +103,8 @@ function checkWorkersAndHousing(settlement: Settlement, config: GameConfig): Dom
       errors.push(violation('workers are assigned only to active buildings', { buildingId }));
       continue;
     }
-    const maxWorkers = findBuildingDefinition(config, building.definitionId)?.maxWorkers ?? 0;
+    const definition = findBuildingDefinition(config, building.definitionId);
+    const maxWorkers = definition ? maxWorkersAt(definition, building.level, config) : 0;
     if (count > maxWorkers) {
       errors.push(violation('assigned workers <= maxWorkers', { buildingId, count, maxWorkers }));
     }

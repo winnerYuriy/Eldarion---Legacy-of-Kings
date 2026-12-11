@@ -7,6 +7,7 @@ export const buildings = [
     tier: 1,
     cost: {},
     buildable: false,
+    upgradeable: false,
     maxWorkers: 0,
     maxPerSettlement: 1,
     demolishable: false,

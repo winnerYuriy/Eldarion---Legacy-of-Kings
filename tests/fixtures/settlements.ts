@@ -18,6 +18,7 @@ export function withActiveBuilding(settlement: Settlement, definitionId: string,
     slotId,
     status: 'active',
     turnsRemaining: 0,
+    level: 1,
   });
   if (!result.ok) throw new Error(`withActiveBuilding: ${JSON.stringify(result.errors)}`);
   return result.value;

@@ -27,6 +27,8 @@ export const buildingInstanceSchema = z.object({
   slotId: idSchema,
   status: z.enum(['constructing', 'active']),
   turnsRemaining: nonNegativeIntSchema,
+  /** Рівень будівлі I–III (I-28); старі збереження — I. */
+  level: z.number().int().min(1).max(3).default(1),
 });
 export type BuildingInstance = z.infer<typeof buildingInstanceSchema>;
 

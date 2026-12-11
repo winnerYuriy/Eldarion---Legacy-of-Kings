@@ -26,6 +26,7 @@ import { fail, ok, type Result } from '../shared/result';
 import { floorSafe, roundHalfUp } from '../shared/rounding';
 import type { Id, Tier } from '../shared/schema';
 import type { BuildingDefinition } from './buildingDefinition';
+import { investedCost, upgradeBuildingErrors, upgradeCost } from './buildingLevels';
 
 /* ------------------------------------------------------------------ */
 /* Доступність                                                         */
@@ -96,6 +97,7 @@ export function constructBuilding(
     slotId: targetSlotId,
     status: 'active',
     turnsRemaining: 0,
+    level: 1,
   });
   if (!placed.ok) return placed;
 
@@ -103,6 +105,38 @@ export function constructBuilding(
   if (!paid.ok) return paid;
 
   return ok({ ...placed.value, resources: paid.value, builtThisTurn: true });
+}
+
+/* ------------------------------------------------------------------ */
+/* Покращення будівлі                                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Миттєве покращення будівлі на один рівень (I-28, специфікація §7.2): будівельна дія ходу.
+ * Рівень будівлі не вищий за рівень фортеці; ратуша росте разом із фортецею.
+ */
+export function upgradeBuilding(settlement: Settlement, buildingId: Id, config: GameConfig): Result<Settlement> {
+  const used = alreadyBuilt(settlement);
+  if (used) return fail(used);
+
+  const building = findBuilding(settlement, buildingId);
+  if (!building) return fail(domainError('BUILDING_NOT_FOUND', { buildingId }));
+  if (building.status !== 'active') return fail(domainError('BUILDING_NOT_ACTIVE', { buildingId, status: building.status }));
+  const definition = findBuildingDefinition(config, building.definitionId);
+  if (!definition) return fail(domainError('BUILDING_DEFINITION_NOT_FOUND', { definitionId: building.definitionId }));
+
+  const [blocked, ...moreBlocked] = upgradeBuildingErrors(settlement, building, definition, config);
+  if (blocked) return fail(blocked, ...moreBlocked);
+
+  const paid = spendResources(settlement.resources, upgradeCost(definition, building.level + 1, config));
+  if (!paid.ok) return paid;
+
+  return ok({
+    ...settlement,
+    resources: paid.value,
+    buildings: settlement.buildings.map((b) => (b.id === buildingId ? { ...b, level: b.level + 1 } : b)),
+    builtThisTurn: true,
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -284,11 +318,15 @@ export function finishQueuedConstruction(settlement: Settlement, config: GameCon
 /* Демонтаж                                                            */
 /* ------------------------------------------------------------------ */
 
-/** Повернення за демонтаж: частка вартості кожного ресурсу з округленням вниз (GAME_BALANCE.md §4.2). */
-export function demolishRefund(definition: BuildingDefinition, config: GameConfig): ResourceBundle {
+/**
+ * Повернення за демонтаж: частка всього вкладеного (база + покращення, I-28) кожного
+ * ресурсу з округленням вниз (GAME_BALANCE.md §4.2).
+ */
+export function demolishRefund(definition: BuildingDefinition, level: number, config: GameConfig): ResourceBundle {
+  const invested = investedCost(definition, level, config);
   const refund: ResourceBundle = {};
   for (const type of RESOURCE_TYPES) {
-    const amount = definition.cost[type];
+    const amount = invested[type];
     if (amount !== undefined) {
       const value = floorSafe(amount * config.construction.demolishRefundRate);
       if (value > 0) refund[type] = value;
@@ -353,7 +391,7 @@ export function demolishBuilding(settlement: Settlement, buildingId: Id, config:
     },
   };
 
-  const refund = demolishRefund(definition, config);
+  const refund = demolishRefund(definition, building.level, config);
   // Місткість рахується вже без знесеної будівлі (наприклад, складу).
   const credited = addResources(withoutBuilding.resources, refund, storageCapacity(withoutBuilding, config));
   if (!credited.ok) return credited;

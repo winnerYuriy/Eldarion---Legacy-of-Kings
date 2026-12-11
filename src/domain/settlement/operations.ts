@@ -1,3 +1,4 @@
+import { maxWorkersAt } from '../construction/buildingLevels';
 import { findBuildingDefinition, type GameConfig } from '../config/gameConfig';
 import { assignWorkers, unassignWorkers } from '../population/population';
 import { domainError } from '../shared/errors';
@@ -52,7 +53,7 @@ function resolveStaffableBuilding(
   if (!definition) {
     return fail(domainError('BUILDING_DEFINITION_NOT_FOUND', { definitionId: building.definitionId }));
   }
-  return ok({ capacity: definition.maxWorkers });
+  return ok({ capacity: maxWorkersAt(definition, building.level, config) });
 }
 
 /**

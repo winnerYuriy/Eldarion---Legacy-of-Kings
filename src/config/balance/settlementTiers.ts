@@ -49,6 +49,6 @@ export const slotUnlock = {
 
 /** Межа рівня в MVP і повернення при демонтажі (GAME_BALANCE.md §4.2, B-03). */
 export const construction = {
-  maxSettlementTier: 2,
+  maxSettlementTier: 3,
   demolishRefundRate: 0.5,
 } satisfies GameConfigInput['construction'];

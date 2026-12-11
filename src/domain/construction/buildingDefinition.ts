@@ -40,6 +40,8 @@ export const buildingDefinitionSchema = z.object({
   cost: resourceBundleSchema,
   /** Чи можна звести будівлю (ратуша існує від початку й не будується). */
   buildable: z.boolean().default(true),
+  /** Чи покращується окремо (ратуша росте разом із фортецею, I-28). */
+  upgradeable: z.boolean().default(true),
   maxWorkers: nonNegativeIntSchema,
   /** Максимальна кількість таких будівель у поселенні; відсутнє — без обмеження. */
   maxPerSettlement: positiveIntSchema.optional(),

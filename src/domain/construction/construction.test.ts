@@ -12,9 +12,12 @@ import {
   finishQueuedConstruction,
   slotUnlockCost,
   unlockSlot,
+  upgradeBuilding,
   upgradeRequirements,
   upgradeSettlement,
 } from './construction';
+import { assignWorkersToBuilding } from '../settlement/operations';
+import { remainingTradeLimit, tradeResource } from '../economy/market';
 
 const config = testConfig();
 const start = (): Settlement => deepFreeze(settlementWith(config));
@@ -42,7 +45,7 @@ describe('constructBuilding — миттєве будівництво (I-28)', (
     expect(after.resources).toEqual({ gold: 360, wood: 50, stone: 50, iron: 35, food: 180 });
     expect(after.slots[4]?.buildingId).toBe('bld-1');
     expect(after.buildings.at(-1)).toEqual({
-      id: 'bld-1', definitionId: 'barracks', slotId: 'slot-5', status: 'active', turnsRemaining: 0,
+      id: 'bld-1', definitionId: 'barracks', slotId: 'slot-5', status: 'active', turnsRemaining: 0, level: 1,
     });
     expect(after.builtThisTurn).toBe(true);
     expect(checkSettlementInvariants(after, config)).toEqual([]);
@@ -167,9 +170,9 @@ describe('підвищення рівня I → II (GAME_BALANCE.md §6)', () =>
     expect(errorCode(unlockSlot(done, 'slot-8', config))).toBe('ALREADY_BUILT_THIS_TURN');
     expect(checkSettlementInvariants(done, config)).toEqual([]);
 
-    // Наступного ходу доступна кузня, а рівень III у MVP — ні.
+    // Наступного ходу доступна кузня; рівень III вимагає 7 активних будівель і склад (I-28).
     expect(constructBuilding(nextTurn(done), 'slot-6', 'forge', 'bld-9', config).ok).toBe(true);
-    expect(errorCode(upgradeSettlement(nextTurn(done), config))).toBe('MAX_TIER_REACHED');
+    expect(errorCode(upgradeSettlement(nextTurn(done), config))).toBe('UPGRADE_REQUIREMENTS_NOT_MET');
   });
 
   it('розчищена за гроші ділянка зберігається, а мінімум рівня добирається іншими', () => {
@@ -189,7 +192,7 @@ describe('finishQueuedConstruction — стара черга зі збереже
     return {
       ...base,
       slots: base.slots.map((slot) => (slot.id === 'slot-6' ? { ...slot, unlocked: true, buildingId: 'bld-9' } : slot)),
-      buildings: [...base.buildings, { id: 'bld-9', definitionId: 'warehouse', slotId: 'slot-6', status: 'constructing', turnsRemaining: 1 }],
+      buildings: [...base.buildings, { id: 'bld-9', definitionId: 'warehouse', slotId: 'slot-6', status: 'constructing', turnsRemaining: 1, level: 1 }],
       constructionQueue: queue,
     };
   }
@@ -234,10 +237,68 @@ describe('finishQueuedConstruction — будівля «будується» б�
     const stuck: Settlement = {
       ...base,
       slots: base.slots.map((slot) => (slot.id === 'slot-5' ? { ...slot, buildingId: 'bld-7' } : slot)),
-      buildings: [...base.buildings, { id: 'bld-7', definitionId: 'farm', slotId: 'slot-5', status: 'constructing', turnsRemaining: 2 }],
+      buildings: [...base.buildings, { id: 'bld-7', definitionId: 'farm', slotId: 'slot-5', status: 'constructing', turnsRemaining: 2, level: 1 }],
     };
     const done = finishQueuedConstruction(stuck, config);
     expect(done.buildings.find((b) => b.id === 'bld-7')).toMatchObject({ status: 'active', turnsRemaining: 0 });
     expect(checkSettlementInvariants(done, config)).toEqual([]);
+  });
+});
+
+describe('upgradeBuilding — рівні будівель (I-28, §7.2)', () => {
+  const tier2 = (): Settlement => ({ ...rich(start()), tier: 2 });
+
+  it('ферма на фортеці I — TIER_TOO_LOW, хід не витрачено', () => {
+    const s = rich(start());
+    expect(errorCode(upgradeBuilding(s, 'building-2', config))).toBe('TIER_TOO_LOW');
+    expect(s.builtThisTurn).toBe(false);
+  });
+
+  it('ферма на фортеці II: рівень II, ціна списана, хід використано', () => {
+    const after = value(upgradeBuilding(tier2(), 'building-2', config));
+    expect(after.buildings.find((b) => b.id === 'building-2')?.level).toBe(2);
+    expect(after.resources).toMatchObject({ gold: 880, wood: 255, stone: 280 });
+    expect(after.builtThisTurn).toBe(true);
+    expect(errorCode(upgradeBuilding(after, 'building-3', config))).toBe('ALREADY_BUILT_THIS_TURN');
+  });
+
+  it('ферма II з 10 працівниками приймає ще 5, але не 6', () => {
+    const upgraded = { ...value(upgradeBuilding(tier2(), 'building-2', config)), population: { ...start().population, civilians: 50, unemployed: 30 } };
+    expect(assignWorkersToBuilding(upgraded, 'building-2', 5, config).ok).toBe(true);
+    expect(errorCode(assignWorkersToBuilding(upgraded, 'building-2', 6, config))).toBe('WORKER_CAPACITY_EXCEEDED');
+  });
+
+  it('ратуша — BUILDING_NOT_UPGRADEABLE; рівень III — MAX_LEVEL_REACHED', () => {
+    expect(errorCode(upgradeBuilding(tier2(), 'building-1', config))).toBe('BUILDING_NOT_UPGRADEABLE');
+    const top: Settlement = { ...rich(start()), tier: 3, buildings: start().buildings.map((b) => (b.id === 'building-2' ? { ...b, level: 3 } : b)) };
+    expect(errorCode(upgradeBuilding(top, 'building-2', config))).toBe('MAX_LEVEL_REACHED');
+  });
+
+  it('склад III додає 300 місткості; знесення ферми II повертає половину вкладеного', () => {
+    const warehouse = withActiveBuilding(start(), 'warehouse');
+    const level3 = { ...warehouse, buildings: warehouse.buildings.map((b) => (b.definitionId === 'warehouse' ? { ...b, level: 3 } : b)) };
+    expect(storageCapacity(level3, config).wood).toBe(400);
+    const farm2 = value(upgradeBuilding(tier2(), 'building-2', config));
+    const outcome = value(demolishBuilding({ ...farm2, resources: { gold: 0, wood: 0, stone: 0, iron: 0, food: 0 } }, 'building-2', config));
+    expect(outcome.refund).toEqual({ gold: 100, wood: 37, stone: 10 });
+  });
+
+  it('ринок II: ліміт 75 за хід, після продажу 50 лишається 25', () => {
+    const withMarket = withActiveBuilding(tier2(), 'market');
+    const market2 = { ...withMarket, buildings: withMarket.buildings.map((b) => (b.definitionId === 'market' ? { ...b, level: 2 } : b)) };
+    const sold = value(tradeResource({ ...market2, resources: { ...market2.resources, gold: 100 } }, 'food', 'sell', 50, config));
+    expect(remainingTradeLimit(sold, 'food', config)).toBe(25);
+  });
+
+  it('фортеця II → III: 13 ділянок, 10 відкритих; IV — поза грою', () => {
+    let s: Settlement = { ...tier2(), slots: [...start().slots, { id: 'slot-9', index: 9, unlocked: false, buildingId: null }, { id: 'slot-10', index: 10, unlocked: false, buildingId: null }] };
+    s = { ...s, slots: s.slots.map((slot) => (slot.index <= 7 ? { ...slot, unlocked: true } : slot)) };
+    s = withActiveBuilding(withActiveBuilding(withActiveBuilding(s, 'barracks', 'slot-5'), 'warehouse', 'slot-6'), 'farm', 'slot-7');
+    s = { ...s, resources: { gold: 1000, wood: 300, stone: 300, iron: 200, food: 200 } };
+    const done = value(upgradeSettlement(s, config));
+    expect(done.tier).toBe(3);
+    expect(done.slots).toHaveLength(13);
+    expect(done.slots.filter((slot) => slot.unlocked)).toHaveLength(10);
+    expect(errorCode(upgradeSettlement({ ...done, builtThisTurn: false }, config))).toBe('MAX_TIER_REACHED');
   });
 });

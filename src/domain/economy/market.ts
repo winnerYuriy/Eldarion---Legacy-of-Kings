@@ -1,4 +1,5 @@
 import { findBuildingDefinition, type GameConfig } from '../config/gameConfig';
+import { marketLimit } from '../construction/buildingLevels';
 import { storageCapacity } from '../settlement/capacity';
 import { activeBuildings, type Settlement } from '../settlement/settlement';
 import { domainError } from '../shared/errors';
@@ -13,7 +14,7 @@ export function hasActiveMarket(settlement: Settlement, config: GameConfig): boo
 
 /** Скільки одиниць ресурсу ще можна купити або продати в цьому ході. */
 export function remainingTradeLimit(settlement: Settlement, resource: ResourceType, config: GameConfig): number {
-  return Math.max(config.market.limitPerResourcePerTurn - (settlement.marketTradedThisTurn[resource] ?? 0), 0);
+  return Math.max(marketLimit(settlement, config) - (settlement.marketTradedThisTurn[resource] ?? 0), 0);
 }
 
 /**
