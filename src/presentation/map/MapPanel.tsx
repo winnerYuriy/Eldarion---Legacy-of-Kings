@@ -3,7 +3,8 @@ import { strings } from '../../config/content/strings.uk';
 import type { RoutePlanView, WorldView } from '../../application/queries/worldView';
 import type { TurnReport } from '../../application/turn/endTurn';
 import type { GridPosition } from '../../domain/shared/schema';
-import { loadMapSprites, type SpriteSheet } from '../canvas/sprites';
+import { castleAtPoint, castlesOf } from '../canvas/castles';
+import { loadMapSprites, spriteOpaqueAt, type SpriteSheet } from '../canvas/sprites';
 import { createFogPainter, type FogPainter } from '../canvas/fog';
 import { paintTerrain } from '../canvas/terrainPainter';
 import {
@@ -367,7 +368,18 @@ export function MapPanel({
   };
   const screenCell = (event: PointerEvent<HTMLCanvasElement>): GridPosition | null => {
     const rect = event.currentTarget.getBoundingClientRect();
-    return cellAtScreen(camera, T, view, event.clientX - rect.left, event.clientY - rect.top);
+    const sx = event.clientX - rect.left;
+    const sy = event.clientY - rect.top;
+    const cell = cellAtScreen(camera, T, view, sx, sy);
+    if (!cell || !explored(view, cell)) return cell;
+    // Великий замок накриває сусідні клітини: картинка веде до нього, але загони й об'єкти — самі по собі.
+    if ([...view.armies, ...view.objects, ...view.settlements].some((item) => same(item.position, cell))) return cell;
+    const image = (id: Parameters<SpriteSheet['get']>[0]) => sprites?.get(id)?.[0] ?? null;
+    const castle = castleAtPoint(castlesOf(view), { x: sx + camera.x, y: sy + camera.y }, T, image, (id, u, v) => {
+      const found = image(id);
+      return found !== null && spriteOpaqueAt(found, u, v);
+    });
+    return castle?.position ?? cell;
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLCanvasElement>) => {

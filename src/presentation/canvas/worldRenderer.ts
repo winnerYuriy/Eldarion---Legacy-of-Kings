@@ -1,6 +1,7 @@
 import type { Allegiance, WorldView } from '../../application/queries/worldView';
 import type { GridPosition } from '../../domain/shared/schema';
 import type { MapSpriteId } from '../assets';
+import { CASTLE_SCALE, castleRect, castlesOf, hidesAny, type CastleView } from './castles';
 import type { FogPainter } from './fog';
 import { drawHeroFigure } from './rider';
 import type { DrawableImage, SpriteSheet } from './sprites';
@@ -165,30 +166,51 @@ export function renderFrame(ctx: CanvasRenderingContext2D, input: FrameInput): v
 
   // Об'єкти, поселення й армії — знизу вгору, щоб нижчі перекривали вищі.
   const items: { y: number; draw: () => void }[] = [];
-  for (const settlement of view.settlements) {
-    const { x, y } = settlement.position;
-    if (!visible(x, y)) continue;
+  const castles = castlesOf(view);
+  const castlesHiding = (cells: readonly GridPosition[]) =>
+    castles.filter((castle) => hidesAny(castle, sprites.get(castle.sprite)?.[0] ?? NO_SPRITE, cells));
+  /** Малює фігуру на її місці, а якщо її ховає замок — ще й силуетом, що просвічує крізь мури. */
+  const addFigure = (cell: GridPosition, x: number, y: number, draw: (target: CanvasRenderingContext2D) => void) => {
+    items.push({ y: cell.y + 0.5, draw: () => draw(ctx) });
+    const hiding = castlesHiding([cell]);
+    if (hiding.length === 0) return;
+    items.push({ y: Math.max(...hiding.map((c) => c.position.y)) + 0.45, draw: () => drawThroughWalls(ctx, x, y, T, pixelRatio, draw) });
+  };
+  for (const castle of castles) {
+    const { x, y } = castle.position;
+    // Картинка замку вища за шість клітин — її видно, навіть коли сама клітина вже за краєм.
+    if (!visible(x, y, 7)) continue;
+    const at = (cell: GridPosition | null | undefined) => cell?.x === x && cell.y === y;
+    const outline = at(route?.attackTarget) ? ROUTE_ATTACK : at(selected) ? OUTLINE_GOLD : null;
     items.push({
       y: y + 0.4,
-      draw: () => {
-        if (selected && selected.x === x && selected.y === y) {
-          // Вибраний замок: золота обводка по контуру зображення, що м'яко пульсує.
-          const pulse = still ? 1 : 0.8 + 0.2 * Math.sin(time / 260);
-          drawSpriteOutline(ctx, sprites, 'settlement_player', x * T + T / 2, y * T + T * 1.02, T * 1.9, Math.max(2, T * 0.05), pulse);
-        }
-        drawSprite(ctx, sprites, 'settlement_player', x * T + T / 2, y * T + T * 1.02, T * 1.9);
-        bigFlag(ctx, x * T + T * 0.92, y * T + T * 0.1, ALLEGIANCE_COLORS[settlement.owner], T, T * 0.7);
-      },
+      draw: () => drawCastle(ctx, sprites, castle, T, { outline, hovered: at(hovered), pulse: still ? 1 : 0.8 + 0.2 * Math.sin(time / 260) }),
     });
+    if (route && !hero?.moving && castlesHiding(route.points).includes(castle)) {
+      // Шлях за замком видно крізь мури.
+      items.push({
+        y: y + 0.42,
+        draw: () => {
+          const rect = castleRect(castle.position, T, sprites.get(castle.sprite)?.[0] ?? NO_SPRITE);
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(rect.left, rect.top, rect.width, rect.height);
+          ctx.clip();
+          ctx.globalAlpha = 0.6;
+          drawRoute(ctx, { ...route, attackTarget: null }, T, time, still);
+          ctx.restore();
+        },
+      });
+    }
   }
   for (const object of view.objects) {
+    if (object.kind === 'banditCamp') continue;
     const { x, y } = object.position;
     if (!visible(x, y)) continue;
     items.push({
       y: y + 0.4,
       draw: () => {
-        const width = object.kind === 'banditCamp' ? T * 1.9 : T * 1.55;
-        drawSprite(ctx, sprites, object.definitionId as MapSpriteId, x * T + T / 2, y * T + T * 1.02, width);
+        drawSprite(ctx, sprites, object.definitionId as MapSpriteId, x * T + T / 2, y * T + T * 1.02, T * 1.55);
         bigFlag(ctx, x * T + T * 0.9, y * T + T * 0.12, ALLEGIANCE_COLORS[object.owner], T, T * 0.6);
       },
     });
@@ -200,22 +222,18 @@ export function renderFrame(ctx: CanvasRenderingContext2D, input: FrameInput): v
     const sharesCell =
       view.objects.some((o) => o.position.x === x && o.position.y === y) ||
       view.settlements.some((s) => s.position.x === x && s.position.y === y);
-    items.push({
-      y: y + 0.5,
-      draw: () => drawArmy(ctx, x * T + T / 2 + (sharesCell ? T * 0.3 : 0), y * T + T * (sharesCell ? 0.86 : 0.62), T, army.owner, army.heroName, army.sizeEstimate),
-    });
+    const ax = x * T + T / 2 + (sharesCell ? T * 0.3 : 0);
+    const ay = y * T + T * (sharesCell ? 0.86 : 0.62);
+    addFigure(army.position, ax, ay, (target) => drawArmy(target, ax, ay, T, army.owner, army.heroName, army.sizeEstimate));
   }
   if (hero) {
     // Вершник стоїть перед фортецею, якщо герой у поселенні, інакше — посеред клітини.
     const inTown = !hero.moving && view.settlements.some((st) => st.position.x === hero.x && st.position.y === hero.y);
-    items.push({
-      y: hero.y + 0.5,
-      draw: () => {
-        const fx = hero.x * T + T / 2 + (inTown ? T * 0.66 : 0);
-        const fy = hero.y * T + T * (inTown ? 1.22 : 0.86);
-        if (heroSelected && !hero.moving) drawSelectionRing(ctx, fx, fy, T, still ? 1 : 0.8 + 0.2 * Math.sin(time / 260));
-        drawHeroFigure(ctx, { x: fx, y: fy, T, face: hero.face, moving: hero.moving, time, side: 'player', still });
-      },
+    const fx = hero.x * T + T / 2 + (inTown ? T * 0.66 : 0);
+    const fy = hero.y * T + T * (inTown ? 1.22 : 0.86);
+    addFigure(hero, fx, fy, (target) => {
+      if (heroSelected && !hero.moving) drawSelectionRing(target, fx, fy, T, still ? 1 : 0.8 + 0.2 * Math.sin(time / 260));
+      drawHeroFigure(target, { x: fx, y: fy, T, face: hero.face, moving: hero.moving, time, side: 'player', still });
     });
   }
   items.sort((a, b) => a.y - b.y).forEach((item) => item.draw());
@@ -225,7 +243,8 @@ export function renderFrame(ctx: CanvasRenderingContext2D, input: FrameInput): v
     ctx.drawImage(fog.layer, sx * k, sy * k, sw * k, sh * k, sx, sy, sw, sh);
   }
 
-  if (hovered) {
+  // Під курсором замок — світиться він сам, а не клітина.
+  if (hovered && !castles.some((c) => c.position.x === hovered.x && c.position.y === hovered.y)) {
     ctx.strokeStyle = reachable.has(`${hovered.x},${hovered.y}`) ? '#f3d58c' : 'rgba(255,248,220,.75)';
     ctx.lineWidth = 2;
     ctx.strokeRect(hovered.x * T + 2, hovered.y * T + 2, T - 4, T - 4);
@@ -357,59 +376,110 @@ function heroAt(view: WorldView, x: number, y: number): boolean {
   return view.hero?.position.x === x && view.hero.position.y === y;
 }
 
-/** Золоті силуети спрайтів для обводки, по одному на зображення. */
-const silhouettes = new WeakMap<DrawableImage, HTMLCanvasElement>();
 const OUTLINE_GOLD = '#f3d58c';
+/** Товщина обводки відносно ширини спрайта. */
+const OUTLINE_THICKNESS = 0.014;
 
-function goldSilhouette(image: DrawableImage): HTMLCanvasElement {
-  const cached = silhouettes.get(image);
-  if (cached) return cached;
-  const canvas = document.createElement('canvas');
-  canvas.width = image.width;
-  canvas.height = image.height;
-  const c = canvas.getContext('2d');
-  if (c) {
-    c.drawImage(image, 0, 0);
-    c.globalCompositeOperation = 'source-in';
-    c.fillStyle = OUTLINE_GOLD;
-    c.fillRect(0, 0, canvas.width, canvas.height);
-  }
-  silhouettes.set(image, canvas);
-  return canvas;
-}
+/** Готові обводки: по одній на зображення й колір. */
+const outlines = new WeakMap<DrawableImage, Map<string, { readonly canvas: HTMLCanvasElement; readonly pad: number }>>();
 
 /**
- * Обводка спрайта по його контуру: золотий силует, зсунутий на `thickness` у 8 напрямках,
- * з м'яким сяйвом. Малюється перед самим спрайтом, тож видно лише край.
+ * Обводка спрайта по його контуру: кольоровий силует, зсунутий у 16 напрямках, з м'яким сяйвом
+ * і вирізаною серединою, щоб накласти її поверх замку.
  */
-function drawSpriteOutline(
+function outlineOf(image: DrawableImage, color: string) {
+  const byColor = outlines.get(image) ?? new Map<string, { canvas: HTMLCanvasElement; pad: number }>();
+  outlines.set(image, byColor);
+  const cached = byColor.get(color);
+  if (cached) return cached;
+  const silhouette = document.createElement('canvas');
+  silhouette.width = image.width;
+  silhouette.height = image.height;
+  const s = silhouette.getContext('2d');
+  if (s) {
+    s.drawImage(image, 0, 0);
+    s.globalCompositeOperation = 'source-in';
+    s.fillStyle = color;
+    s.fillRect(0, 0, silhouette.width, silhouette.height);
+  }
+  const thickness = image.width * OUTLINE_THICKNESS;
+  const pad = Math.ceil(thickness * 4);
+  const canvas = document.createElement('canvas');
+  canvas.width = image.width + pad * 2;
+  canvas.height = image.height + pad * 2;
+  const c = canvas.getContext('2d');
+  if (c) {
+    c.shadowColor = color;
+    c.shadowBlur = thickness * 2;
+    for (let i = 0; i < 16; i++) {
+      const angle = (i / 16) * Math.PI * 2;
+      c.drawImage(silhouette, pad + Math.cos(angle) * thickness, pad + Math.sin(angle) * thickness);
+    }
+    c.shadowColor = 'transparent';
+    c.globalCompositeOperation = 'destination-out';
+    c.drawImage(image, pad, pad);
+  }
+  const made = { canvas, pad };
+  byColor.set(color, made);
+  return made;
+}
+
+interface CastleLook {
+  /** Колір обводки: золота — вибраний замок, червона — ціль атаки. */
+  readonly outline: string | null;
+  readonly hovered: boolean;
+  readonly pulse: number;
+}
+
+/** Розмір заглушки, коли картинка замку не завантажилася. */
+const NO_SPRITE = { width: 1, height: 1 };
+
+let wallsCanvas: HTMLCanvasElement | null = null;
+
+/** Фігура за замком: малюється цілою на окремому полотні й накладається напівпрозорою. */
+function drawThroughWalls(
   ctx: CanvasRenderingContext2D,
-  sprites: SpriteSheet,
-  id: MapSpriteId,
-  cx: number,
-  bottom: number,
-  width: number,
-  thickness: number,
-  alpha: number,
+  x: number,
+  y: number,
+  T: number,
+  pixelRatio: number,
+  draw: (target: CanvasRenderingContext2D) => void,
 ): void {
-  const image = sprites.get(id)?.[0];
-  if (!image) return;
-  const height = (image.height / image.width) * width;
-  const silhouette = goldSilhouette(image);
-  const left = cx - width / 2;
-  const top = bottom - height;
+  const side = T * 4;
+  wallsCanvas ??= document.createElement('canvas');
+  wallsCanvas.width = wallsCanvas.height = Math.ceil(side * pixelRatio);
+  const target = wallsCanvas.getContext('2d');
+  if (!target) return;
+  const left = x - side / 2;
+  const top = y - side / 2;
+  target.setTransform(pixelRatio, 0, 0, pixelRatio, -left * pixelRatio, -top * pixelRatio);
+  draw(target);
   ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.shadowColor = 'rgba(243,213,140,.9)';
-  ctx.shadowBlur = thickness * 4;
-  for (let i = 0; i < 8; i++) {
-    const angle = (i / 8) * Math.PI * 2;
-    ctx.drawImage(silhouette, left + Math.cos(angle) * thickness, top + Math.sin(angle) * thickness, width, height);
+  ctx.globalAlpha = 0.7;
+  ctx.drawImage(wallsCanvas, left, top, wallsCanvas.width / pixelRatio, wallsCanvas.height / pixelRatio);
+  ctx.restore();
+}
+
+function drawCastle(ctx: CanvasRenderingContext2D, sprites: SpriteSheet, castle: CastleView, T: number, look: CastleLook): void {
+  const image = sprites.get(castle.sprite)?.[0];
+  const size = image ?? NO_SPRITE;
+  const rect = castleRect(castle.position, T, size);
+  const cx = rect.left + rect.width / 2;
+  const bottom = rect.top + rect.height;
+  ctx.save();
+  drawSprite(ctx, sprites, castle.sprite, cx, bottom, rect.width, 0.03);
+  bigFlag(ctx, cx + T * 0.42 * CASTLE_SCALE, bottom - T * 0.92 * CASTLE_SCALE, ALLEGIANCE_COLORS[castle.owner], T * CASTLE_SCALE, T * 0.7 * CASTLE_SCALE);
+  const color = look.outline ?? (look.hovered ? OUTLINE_GOLD : null);
+  if (image && color) {
+    const { canvas, pad } = outlineOf(image, color);
+    const k = rect.width / image.width;
+    ctx.globalAlpha = look.outline ? look.pulse : 0.55;
+    ctx.drawImage(canvas, rect.left - pad * k, rect.top - pad * k, canvas.width * k, canvas.height * k);
   }
   ctx.restore();
 }
 
-function drawSprite(ctx: CanvasRenderingContext2D, sprites: SpriteSheet, id: MapSpriteId, cx: number, bottom: number, width: number): void {
+function drawSprite(ctx: CanvasRenderingContext2D, sprites: SpriteSheet, id: MapSpriteId, cx: number, bottom: number, width: number, shadow = 0.1): void {
   const image = sprites.get(id)?.[0];
   if (!image) {
     ctx.fillStyle = '#7d6b55';
@@ -421,7 +491,7 @@ function drawSprite(ctx: CanvasRenderingContext2D, sprites: SpriteSheet, id: Map
   const height = (image.height / image.width) * width;
   ctx.fillStyle = 'rgba(25,30,15,.3)';
   ctx.beginPath();
-  ctx.ellipse(cx + width * 0.06, bottom - width * 0.02, width * 0.42, width * 0.1, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx + width * shadow * 0.6, bottom - width * 0.02, width * 0.42, width * shadow, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.drawImage(image, cx - width / 2, bottom - height, width, height);
 }
