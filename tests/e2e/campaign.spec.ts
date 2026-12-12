@@ -24,6 +24,21 @@ test.describe('місія «Вигнанець» (Етап 7)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('текст повідомлень: на великому екрані 24 px, на телефоні 16 px; заголовок не змінюється', async ({ page }) => {
+    await openMainMenu(page);
+    await menuItem(page, 'Нова гра').click();
+    await page.getByRole('button', { name: 'Почати кампанію' }).click();
+    const intro = page.locator('[data-window="event-ev_intro"]');
+    await expect(intro).toBeVisible({ timeout: 15_000 });
+    const size = (selector: string) => intro.locator(selector).first().evaluate((element) => getComputedStyle(element).fontSize);
+    for (const [width, height, text] of [[1920, 1080, '24px'], [1366, 768, '24px'], [390, 844, '16px']] as const) {
+      await page.setViewportSize({ width, height });
+      expect(await size('.mission-line')).toBe(text);
+      expect(await size('.window__title')).toBe('21.6px');
+      await expect(intro.getByRole('button', { name: 'Далі' })).toBeInViewport();
+    }
+  });
+
   test('вступ Яреми звертається до героя на ім\'я; цілі й ліміт ходів на карті', async ({ page }) => {
     await newCampaign(page);
     const intro = eventWindow(page, 'ev_intro');

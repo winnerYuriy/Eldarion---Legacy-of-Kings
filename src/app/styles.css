@@ -1956,6 +1956,11 @@ kbd {
   gap: 0.75rem;
 }
 
+/* На великому екрані повідомлення читають здалеку: текст у 1,5 раза більший (власник, 2026-12-12). */
+@media (min-width: 48rem) {
+  .mission-lines { font-size: 1.5rem; line-height: 1.45; }
+}
+
 .mission-line {
   margin: 0;
   display: flex;
