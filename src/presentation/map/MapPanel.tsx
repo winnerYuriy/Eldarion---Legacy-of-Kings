@@ -19,7 +19,7 @@ import {
   type RouteDraw,
 } from '../canvas/worldRenderer';
 import { costText } from '../settlement/format';
-import { TurnReportPanel, type CompletedTask } from '../settlement/SidePanels';
+import { TurnReportPanel } from '../settlement/SidePanels';
 import { Minimap } from './Minimap';
 import { UnitArt } from '../ui/UnitArt';
 
@@ -56,7 +56,6 @@ interface MapPanelProps {
   view: WorldView;
   settlementId: string;
   lastReport: TurnReport | null;
-  describeTask: (task: CompletedTask) => string;
   /** Маршрут героя до клітини (на будь-яку відстань); null — туди не пройти. */
   planRoute: (target: GridPosition) => RoutePlanView | null;
   /** Ціль прокладеного маршруту (зберігається між вкладками й ходами). */
@@ -83,7 +82,6 @@ export function MapPanel({
   view,
   settlementId,
   lastReport,
-  describeTask,
   planRoute,
   routeTarget,
   onRouteTargetChange,
@@ -505,7 +503,7 @@ export function MapPanel({
         )}
         <HeroCard view={view} selected={heroSelected} />
         <CellInfo view={view} cell={hovered} route={hoverRoute} planned={same(hovered, routeTarget) && route !== null} />
-        <TurnReportPanel report={lastReport} settlementId={settlementId} describeTask={describeTask} />
+        <TurnReportPanel report={lastReport} settlementId={settlementId} />
       </aside>
     </div>
   );

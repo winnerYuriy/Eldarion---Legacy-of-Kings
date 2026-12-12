@@ -6,33 +6,13 @@ import { buildingName, costText } from './format';
 
 const t = strings.settlement;
 
-export function QueuePanel({ view }: { view: SettlementView }) {
+/** Будівельна дія ходу (I-28): одна споруда, розчистка чи підвищення за хід. */
+export function ConstructionStatus({ view }: { view: SettlementView }) {
+  const available = view.constructionAvailable;
   return (
-    <section className="panel" aria-labelledby="queue-title">
-      <h2 id="queue-title" className="panel__title">
-        {t.queueTitle} <span className="panel__counter">{view.queue.length}/{view.queueLimit}</span>
-      </h2>
-      {view.queue.length === 0 ? (
-        <p className="note">{t.queueEmpty}</p>
-      ) : (
-        <ol className="queue">
-          {view.queue.map((entry, index) => {
-            const label =
-              entry.kind === 'build'
-                ? buildingName(entry.target)
-                : entry.kind === 'unlockSlot'
-                  ? `${t.queueUnlock} ${entry.target}`
-                  : `${t.queueUpgrade} ${entry.target}`;
-            return (
-              <li key={`${entry.kind}-${entry.target}-${index}`} className={entry.inProgress ? 'queue__item queue__item--active' : 'queue__item'}>
-                <span>{label}</span>
-                <span className="queue__turns">⏳ {entry.turnsRemaining}</span>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-    </section>
+    <p className={available ? 'construction-status' : 'construction-status construction-status--used'} data-construction={available ? 'ready' : 'used'}>
+      {available ? `🔨 ${t.constructionReady}` : `⏸ ${t.constructionUsed}`}
+    </p>
   );
 }
 
@@ -46,8 +26,6 @@ export function UpgradePanel({ view, onUpgrade }: { view: SettlementView; onUpgr
       </p>
       {upgrade.maxTierReached || upgrade.targetTier === null ? (
         <p className="note">{t.upgradeMax}</p>
-      ) : upgrade.queued ? (
-        <p className="note">{t.upgradeQueued}</p>
       ) : (
         <>
           <p className="note">
@@ -55,8 +33,9 @@ export function UpgradePanel({ view, onUpgrade }: { view: SettlementView; onUpgr
             {upgrade.missingBuildingIds.length > 0 &&
               ` · ${t.upgradeMissing}: ${upgrade.missingBuildingIds.map(buildingName).join(', ')}`}
           </p>
+          {!view.constructionAvailable && <p className="note">{strings.errors.ALREADY_BUILT_THIS_TURN}</p>}
           <button type="button" className="button button--primary" disabled={!upgrade.canStart} onClick={onUpgrade}>
-            {t.upgradeTo} {upgrade.targetTier} · {costText(upgrade.cost)} · ⏳ {upgrade.time}
+            {t.upgradeTo} {upgrade.targetTier} · {costText(upgrade.cost)}
           </button>
         </>
       )}
@@ -121,17 +100,7 @@ export function MarketPanel({
   );
 }
 
-export type CompletedTask = NonNullable<TurnReport['settlements'][string]>['completedConstruction'][number];
-
-export function TurnReportPanel({
-  report,
-  settlementId,
-  describeTask,
-}: {
-  report: TurnReport | null;
-  settlementId: string;
-  describeTask: (task: CompletedTask) => string;
-}) {
+export function TurnReportPanel({ report, settlementId }: { report: TurnReport | null; settlementId: string }) {
   const settlementReport = report?.settlements[settlementId];
   return (
     <section className="panel" aria-labelledby="report-title" data-panel="turn-report">
@@ -142,19 +111,13 @@ export function TurnReportPanel({
       {!settlementReport ? (
         <p className="note">{t.reportEmpty}</p>
       ) : (
-        <ReportBody report={settlementReport} describeTask={describeTask} />
+        <ReportBody report={settlementReport} />
       )}
     </section>
   );
 }
 
-function ReportBody({
-  report,
-  describeTask,
-}: {
-  report: NonNullable<TurnReport['settlements'][string]>;
-  describeTask: (task: CompletedTask) => string;
-}) {
+function ReportBody({ report }: { report: NonNullable<TurnReport['settlements'][string]> }) {
   // Сумарна зміна кожного ресурсу за хід — сума записів журналу (вона дорівнює зміні запасу).
   const totals = Object.fromEntries(RESOURCE_TYPES.map((r) => [r, 0])) as Record<ResourceType, number>;
   for (const entry of report.economy.log) totals[entry.resource] += entry.amount;
@@ -171,11 +134,6 @@ function ReportBody({
           );
         })}
       </li>
-      {report.completedConstruction.length > 0 && (
-        <li>
-          ✅ {t.reportCompleted}: {report.completedConstruction.map(describeTask).join(', ')}
-        </li>
-      )}
       {report.completedEquipment.length > 0 && (
         <li>
           🛠️ {strings.army.reportEquipment}:{' '}

@@ -6,7 +6,7 @@ import { getSettlementView } from '../../application/queries/settlementView';
 import { createHeroRoutePlanner, getWorldView } from '../../application/queries/worldView';
 import type { GameSession } from '../../application/session/gameSession';
 import type { GridPosition } from '../../domain/shared/schema';
-import { IMAGES } from '../assets';
+import { IMAGES, warmSettlementArt } from '../assets';
 import { BattlePanel } from '../battle/BattlePanel';
 import {
   CampaignEndWindow,
@@ -16,11 +16,11 @@ import {
   type Line,
 } from '../campaign/CampaignWindows';
 import { MapPanel } from '../map/MapPanel';
-import { buildingName, errorMessage } from '../settlement/format';
+import { errorMessage } from '../settlement/format';
 import { SettlementPanel } from '../settlement/SettlementPanel';
-import type { CompletedTask } from '../settlement/SidePanels';
 import { useGameSnapshot } from '../state/gameSessionStore';
 import { useUiStore } from '../state/uiStore';
+import { ResourceIcon } from '../ui/ResourceIcon';
 
 const TOAST_MS = 3500;
 type CampaignTab = 'map' | 'settlement';
@@ -49,6 +49,7 @@ export function CampaignScreen({ session }: { session: GameSession }) {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+  useEffect(warmSettlementArt, []);
 
   if (!settlementView) return null;
   const t = strings.settlement;
@@ -101,19 +102,6 @@ export function CampaignScreen({ session }: { session: GameSession }) {
     showWindow('newGame');
   };
 
-  const describeTask = (task: CompletedTask): string => {
-    switch (task.kind) {
-      case 'build': {
-        const definitionId = state.settlements[0]?.buildings.find((b) => b.id === task.buildingId)?.definitionId;
-        return definitionId ? buildingName(definitionId) : t.buildTitle;
-      }
-      case 'unlockSlot':
-        return t.queueUnlock;
-      case 'upgradeTier':
-        return `${t.queueUpgrade} ${task.targetTier}`;
-    }
-  };
-
   return (
     <main className="settlement-screen" style={{ backgroundImage: `url(${IMAGES.loadingScreen})` }}>
       <header className="settlement-bar">
@@ -160,7 +148,7 @@ export function CampaignScreen({ session }: { session: GameSession }) {
                 title={`${info.name}: ${resource.amount} / ${resource.capacity}`}
                 data-resource={resource.type}
               >
-                <span aria-hidden="true">{info.icon}</span>
+                <ResourceIcon kind={resource.type} />
                 <span className="resource__amount">{resource.amount}</span>
                 <span className="resource__capacity">/{resource.capacity}</span>
                 <span className="visually-hidden">{info.name}</span>
@@ -168,7 +156,7 @@ export function CampaignScreen({ session }: { session: GameSession }) {
             );
           })}
           <li className="resource" title={t.population} data-resource="population">
-            <span aria-hidden="true">👥</span>
+            <ResourceIcon kind="population" />
             <span className="resource__amount">{settlementView.population.civilians}</span>
             <span className="resource__capacity">/{settlementView.population.housing}</span>
             <span className="resource__free">
@@ -194,7 +182,6 @@ export function CampaignScreen({ session }: { session: GameSession }) {
           view={worldView}
           settlementId={settlementId}
           lastReport={lastReport}
-          describeTask={describeTask}
           planRoute={planRoute}
           routeTarget={routeTarget}
           onRouteTargetChange={setRouteTarget}
@@ -206,7 +193,7 @@ export function CampaignScreen({ session }: { session: GameSession }) {
           objectives={<ObjectivesPanel view={campaignView} />}
         />
       ) : (
-        <SettlementPanel view={settlementView} lastReport={lastReport} describeTask={describeTask} run={runSettlement} />
+        <SettlementPanel view={settlementView} lastReport={lastReport} run={runSettlement} />
       )}
 
       {/* Події й фінал — після битви: спершу гравець бачить її результат. */}

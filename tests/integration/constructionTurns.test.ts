@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { endTurnClosingEvents, withoutCampaignPressure } from './sessionHelpers';
+import { getSettlementView } from '../../src/application/queries/settlementView';
 import { createGameSession } from '../../src/application/session/gameSession';
-import { gameStateSchema } from '../../src/domain/game/gameState';
+import { createInitialGameState, gameStateSchema } from '../../src/domain/game/gameState';
 import { checkSettlementInvariants } from '../../src/domain/settlement/invariants';
 import { loadGameConfig } from '../../src/infrastructure/config/loadGameConfig';
 
@@ -10,26 +11,35 @@ const config = withoutCampaignPressure(loadGameConfig());
 const FORT = 'fort_ashford';
 
 describe('будівництво через сесію гри (MVP_ROADMAP.md Етап 3)', () => {
-  it('казарма: команда → 3 ходи → активна; ресурси списані один раз', () => {
+  it('казарма активна одразу; найм того ж ходу; друга дія — ні; наступного ходу — знову можна', () => {
     const session = createGameSession(config);
     const result = session.execute({ type: 'StartConstruction', settlementId: FORT, slotId: 'slot-5', definitionId: 'barracks' });
     expect(result.ok).toBe(true);
 
     const settlement = () => session.getSnapshot().state.settlements[0]!;
+    const view = () => getSettlementView(session.getSnapshot().state, FORT, config)!;
     expect(settlement().resources.gold).toBe(360);
-    const barracksId = settlement().slots[4]!.buildingId!;
-    expect(barracksId).toBe('bld-1');
+    expect(settlement().buildings.find((b) => b.id === 'bld-1')?.status).toBe('active');
+    expect(view().slots[4]?.building?.definitionId).toBe('barracks');
+    expect(view().constructionAvailable).toBe(false);
+    expect(view().army.recruitOptions.find((o) => o.unitTypeId === 'militia')?.available).toBe(true);
 
-    for (let i = 0; i < 2; i++) expect(endTurnClosingEvents(session).ok).toBe(true);
-    expect(settlement().buildings.find((b) => b.id === barracksId)?.status).toBe('constructing');
+    const second = session.execute({ type: 'UnlockSlot', settlementId: FORT, slotId: 'slot-6' });
+    expect(!second.ok && second.errors[0].code).toBe('ALREADY_BUILT_THIS_TURN');
 
-    const report = endTurnClosingEvents(session);
-    expect(report.ok && report.value.settlements[FORT]?.completedConstruction).toEqual([
-      { kind: 'build', buildingId: 'bld-1', turnsRemaining: 0 },
-    ]);
-    expect(settlement().buildings.find((b) => b.id === barracksId)?.status).toBe('active');
-    expect(session.getSnapshot().state.turn).toBe(4);
+    expect(endTurnClosingEvents(session).ok).toBe(true);
+    expect(view().constructionAvailable).toBe(true);
     expect(checkSettlementInvariants(settlement(), config)).toEqual([]);
+  });
+
+  it('ферма, збудована цього ходу, з працівниками дає їжу вже в цьому ході', () => {
+    const session = createGameSession(config);
+    const run = (command: Record<string, unknown>) => expect(session.execute({ settlementId: FORT, ...command }).ok).toBe(true);
+    run({ type: 'StartConstruction', slotId: 'slot-5', definitionId: 'farm' });
+    run({ type: 'AssignWorker', buildingId: 'bld-1', count: 2 });
+    const report = endTurnClosingEvents(session);
+    // Стартова ферма: 10 працівників × 2 = 20; нова: 2 × 2 = 4.
+    expect(report.ok && report.value.settlements[FORT]?.economy.food.produced).toBe(24);
   });
 
   it('повний шлях до рівня II: казарма → підвищення → кузня й ринок', () => {
@@ -50,18 +60,18 @@ describe('будівництво через сесію гри (MVP_ROADMAP.md Е
     };
 
     run({ type: 'StartConstruction', slotId: 'slot-5', definitionId: 'barracks' });
-    for (let i = 0; i < 3; i++) endTurnClosingEvents(session);
+    endTurnClosingEvents(session);
 
-    // Підвищення: 250 золота, 100 деревини (рівно місткість складу), 80 каменю, 20 заліза.
+    // Підвищення: 250 золота, 100 деревини (рівно місткість складу), 80 каменю, 20 заліза — одразу.
     waitFor({ gold: 250, wood: 100, stone: 80, iron: 20 });
     run({ type: 'UpgradeSettlement' });
-    for (let i = 0; i < 4; i++) endTurnClosingEvents(session);
     expect(settlement().tier).toBe(2);
     expect(settlement().slots.filter((s) => s.unlocked)).toHaveLength(7);
+    endTurnClosingEvents(session);
 
     waitFor({ gold: 160, wood: 50, stone: 10 });
     run({ type: 'StartConstruction', slotId: 'slot-6', definitionId: 'market' });
-    for (let i = 0; i < 2; i++) endTurnClosingEvents(session);
+    expect(getSettlementView(session.getSnapshot().state, FORT, config)!.market.active).toBe(true);
     // Ліміт 50 рахується сумарно для продажу й купівлі. Золото до цього ходу майже
     // впирається в місткість 1000, тож продаємо небагато.
     run({ type: 'TradeResource', resource: 'food', direction: 'sell', quantity: 25 });
@@ -92,5 +102,57 @@ describe('будівництво через сесію гри (MVP_ROADMAP.md Е
     expect(!result.ok && result.errors[0].code).toBe('SLOT_LOCKED');
     expect(session.getSnapshot()).toBe(before);
     expect(notified).toBe(0);
+  });
+});
+
+describe('рівні будівель через сесію (I-28, специфікація §7.2)', () => {
+  const richTier2 = () => {
+    const start = createInitialGameState(config);
+    const fort = { ...start.settlements[0]!, tier: 2 as const, resources: { gold: 900, wood: 200, stone: 200, iron: 50, food: 200 } };
+    return { ...start, settlements: [fort] };
+  };
+
+  it('покращення ферми на фортеці II: рівень II, 15 робочих місць; хід використано', () => {
+    const session = createGameSession(config, richTier2());
+    expect(session.execute({ type: 'UpgradeBuilding', settlementId: FORT, buildingId: 'building-2' }).ok).toBe(true);
+    const farm = getSettlementView(session.getSnapshot().state, FORT, config)!.slots[1]!.building!;
+    expect(farm).toMatchObject({ level: 2, maxWorkers: 15 });
+    expect(farm.upgrade).toMatchObject({ targetLevel: 3, available: false });
+    expect(farm.upgrade!.blockedBy).toContain('ALREADY_BUILT_THIS_TURN');
+  });
+
+  it('до покращення запит показує ціну й ефект: робочих місць 10 → 15', () => {
+    const farm = getSettlementView(richTier2(), FORT, config)!.slots[1]!.building!;
+    expect(farm.upgrade).toMatchObject({ targetLevel: 2, available: true, cost: { gold: 120, wood: 45, stone: 20 } });
+    expect(farm.upgrade!.effects).toEqual([{ kind: 'workers', from: 10, to: 15 }]);
+  });
+
+  it('на фортеці I покращення ферми недоступне (TIER_TOO_LOW); ратуша не покращується', () => {
+    const view = getSettlementView(createGameSession(config).getSnapshot().state, FORT, config)!;
+    expect(view.slots[1]!.building!.upgrade).toMatchObject({ targetLevel: 2, available: false });
+    expect(view.slots[1]!.building!.upgrade!.blockedBy).toContain('TIER_TOO_LOW');
+    expect(view.slots[0]!.building!.upgrade).toBeNull();
+    expect(view.slots[1]!.building!.level).toBe(1);
+  });
+
+  it('старе збереження без рівнів будівель завантажується: усі будівлі рівня I', () => {
+    const raw = JSON.parse(JSON.stringify(createInitialGameState(config))) as { settlements: { buildings: Record<string, unknown>[] }[] };
+    for (const building of raw.settlements[0]!.buildings) delete building.level;
+    const parsed = gameStateSchema.parse(raw);
+    expect(parsed.settlements[0]!.buildings.every((b) => b.level === 1)).toBe(true);
+  });
+});
+
+describe('рівні будівель — після фінальної перевірки (I-28)', () => {
+  it('ратуша показує рівень фортеці', () => {
+    const start = createInitialGameState(config);
+    const state = { ...start, settlements: [{ ...start.settlements[0]!, tier: 2 as const }] };
+    expect(getSettlementView(state, FORT, config)!.slots[0]!.building!.level).toBe(2);
+  });
+
+  it('казарму поки не покращують: її ефекти з’являться з покращеними воїнами', () => {
+    const session = createGameSession(config);
+    session.execute({ type: 'StartConstruction', settlementId: FORT, slotId: 'slot-5', definitionId: 'barracks' });
+    expect(getSettlementView(session.getSnapshot().state, FORT, config)!.slots[4]!.building!.upgrade).toBeNull();
   });
 });

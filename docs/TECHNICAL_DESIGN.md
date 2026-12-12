@@ -1,7 +1,7 @@
 # TECHNICAL_DESIGN.md
 # ЕЛЬДАРІОН: СПАДОК КОРОЛІВ
 
-**Версія документа:** 1.11
+**Версія документа:** 1.14
 **Призначення:** технічна архітектура, модулі, структура даних і правила взаємодії систем.
 
 Посилання виду `[B-09]` вказують на рішення в `OPEN_QUESTIONS.md`.
@@ -215,9 +215,7 @@ eldarion/
 - перевірку вимог;
 - доступність і відкриття слотів;
 - вартість;
-- будівельну чергу;
-- час будівництва;
-- завершення будівництва;
+- одну будівельну дію за хід (I-28);
 - демонтаж;
 - підвищення рівня поселення.
 
@@ -306,8 +304,10 @@ interface BuildingInstance {
   slotId: Id;
   status: "constructing" | "active";
   turnsRemaining: number;
+  level: 1 | 2 | 3;                // рівень будівлі (I-28); старі збереження — 1
 }
 
+// Лише старі збереження (I-28): будівництво миттєве, черга добудовується на старті сесії.
 type ConstructionTask =
   | { kind: "build"; buildingId: Id; turnsRemaining: number }
   | { kind: "unlockSlot"; slotId: Id; turnsRemaining: number }
@@ -331,7 +331,8 @@ interface Settlement {
   slots: BuildingSlot[];
   buildings: BuildingInstance[];
   slotUnlocksThisTier: number;
-  constructionQueue: ConstructionTask[];   // максимум 3
+  constructionQueue: ConstructionTask[];   // лише старі збереження; у новій грі порожня (I-28)
+  builtThisTurn: boolean;                  // будівельну дію ходу використано (I-28)
   orderQueue: WorkshopOrder[];      // до 3 на будівлю
   marketTradedThisTurn: ResourceBundle;
   garrisonArmyId: Id | null;
@@ -444,7 +445,7 @@ interface GlobalGameState {
 - **Глобальна карта:** `MoveArmyCommand`, `EndPlayerTurnCommand`, `CaptureWorldObjectCommand`.
 - **Поселення:**
   - `AssignWorkerCommand`, `UnassignWorkerCommand`;
-  - `StartConstructionCommand`, `UnlockSlotCommand`, `DemolishBuildingCommand`, `UpgradeSettlementCommand`;
+  - `StartConstructionCommand`, `UpgradeBuildingCommand`, `UnlockSlotCommand`, `DemolishBuildingCommand`, `UpgradeSettlementCommand`;
   - `QueueEquipmentCommand`, `QueueRecruitmentCommand`;
   - `TradeResourceCommand`.
 - **Битва:** `StartBattleCommand`, `MoveBattleUnitCommand`, `AttackBattleUnitCommand`, `DefendBattleUnitCommand`, `EndBattleUnitActivationCommand`, `CloseBattleCommand` (закриває вікно результату завершеної битви).
@@ -480,7 +481,7 @@ interface GlobalGameState {
 5. Виконується виробництво поселень і нараховується дохід ратуші та захоплених об'єктів (у межах місткості складу).
 6. Списується їжа населення й армій; визначається дефіцит.
 7. Списується грошове утримання армії.
-8. Оновлюється будівельна черга.
+8. Скидається будівельна дія ходу (`builtThisTurn`); будівельної черги немає (I-28).
 9. Застосовується приріст населення.
 10. Оновлюються тимчасові ефекти (мораль від дефіциту, відновлення героя).
 11. Оновлюються черги казарми й кузні: готове спорядження — на склад, новобранці — у гарнізон. Крок іде після моралі, щоб штраф не зачепив новобранців цього ходу (I-25).
@@ -584,6 +585,7 @@ interface BattleMap {
 - Рендеринг не запускає виробництво, рух або бойові розрахунки.
 - Відображення карти не повинно бути джерелом істини про ігровий стан.
 - Тексти UI й контенту зберігаються в словнику `src/config/content/strings.uk.ts`, а не в JSX `[P-07]`.
+- Екран поселення — мальоване село (`VillageView`): тло 16:9 і ділянки-кнопки, розставлені за `src/config/content/villageLayout.ts`. Клік відкриває одне вікно: розчистку (`UnlockWindow`), будівництво (`BuildWindow`) або вікно будівлі (`BuildingWindow`). Наявні картинки перелічено в `SETTLEMENT_ART` (`src/presentation/assets.ts`); будівля без картинки свого рівня показує нижчий рівень, а без жодної — заглушку без запитів до сервера. Ділянка — ромб 2:1; ближчі до глядача малюються поверх дальших, підписи — поверх усіх і лише при наведенні чи фокусі з клавіатури. Закрите місце — трава з контуром при наведенні. Курсори гри — змінні `--cursor-*` у `styles.css`.
 
 ## 12. Збереження гри
 
@@ -685,6 +687,27 @@ Zod-схеми є джерелом істини для типів конфігу
 
 ## 17. Журнал змін
 
+### 1.14 — 2026-12-11 (I-28, мальоване село)
+
+- Екран поселення: `VillageView`, `villageLayout.ts`, `SETTLEMENT_ART`, вікна `BuildingWindow` і `UnlockWindow` замість карток ділянок (§11).
+- `Window` повертає фокус у вікно, якщо кнопка з фокусом стала вимкненою після дії.
+
+### 1.13 — 2026-12-11 (I-28, рівні будівель)
+
+- `BuildingInstance.level` (1–3, за замовчуванням 1). Конфігурація `buildingLevels`: множники робочих місць, складу, ліміту ринку за рівнем, житла ратуші за рівнем фортеці, ціна покращення.
+- Модуль `domain/construction/buildingLevels.ts` — характеристики будівлі за рівнем; робочі місця, склад, житло, ринок і демонтаж беруть їх звідти.
+- Команда `UpgradeBuilding` (`upgradeBuilding`): будівельна дія ходу; помилки `MAX_LEVEL_REACHED`, `BUILDING_NOT_UPGRADEABLE`, `TIER_TOO_LOW`.
+- `construction.maxSettlementTier = 3`.
+- Запит поселення: `level` і `upgrade` (ціна, причини блокування, ефекти) для кожної будівлі.
+
+### 1.12 — 2026-12-11 (I-28, миттєве будівництво)
+
+- `Settlement.builtThisTurn`: одна будівельна дія за хід (будівля, розчистка, підвищення рівня); `endPlayerTurn` скидає позначку (§8, крок 8).
+- `constructBuilding` замість `startConstruction`; `unlockSlot` і `upgradeSettlement` діють одразу. Нові помилки `ALREADY_BUILT_THIS_TURN`, `BUILDING_NOT_BUILDABLE`; `SLOT_UNLOCK_ALREADY_QUEUED` і `UPGRADE_ALREADY_QUEUED` прибрано.
+- Конфігурація без часу будівництва (`buildTime`, `upgrade.time`, `slotUnlock.time`) і без `maxQueueLength`; `BuildingDefinition.buildable` (ратуша — ні).
+- `constructionQueue` лишилася в схемі для старих збережень: `finishQueuedConstruction` добудовує її на старті сесії.
+- Запит поселення: `constructionAvailable` замість черги; звіт ходу без завершеного будівництва.
+
 ### 1.11 — 2026-12-11 (Етап 7)
 
 - `GameState.campaign` (§6): статуси цілей, черга подій, позначки, результат місії й причина поразки. Старі збереження отримують порожній стан, цілі доповнюються зі сценарію.
@@ -785,4 +808,4 @@ Zod-схеми є джерелом істини для типів конфігу
 
 Початкова версія.
 
-**Кінець документа TECHNICAL_DESIGN.md, версія 1.11.**
+**Кінець документа TECHNICAL_DESIGN.md, версія 1.14.**

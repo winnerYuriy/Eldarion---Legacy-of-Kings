@@ -101,3 +101,40 @@ export function unitArtUrl(unitTypeId: string, ownerId?: string): string | null 
   const id = `${(ownerId && OWNER_ART_PREFIX[ownerId]) ?? ''}${unitTypeId}`;
   return UNIT_ART.has(id) ? `${base}assets/images/units/${id}.webp` : null;
 }
+
+/**
+ * Картинки мальованого села (специфікація §8, `docs/ART_PROMPTS.md` §6.7):
+ * `public/assets/images/settlement/<ключ>.webp`. Ключі: `village_bg`, `plot_empty`,
+ * `<buildingId>_<рівень>` (ратуша — рівень фортеці). Ключ, якого тут
+ * немає, показується заглушкою — без запиту до сервера.
+ */
+export const SETTLEMENT_ART: ReadonlySet<string> = new Set([
+  'village_bg',
+  'plot_empty',
+  'town_hall_1',
+  'farm_1',
+  'sawmill_1',
+  'quarry_1',
+  'barracks_1',
+]);
+
+export function settlementArtUrl(key: string, available: ReadonlySet<string> = SETTLEMENT_ART): string | null {
+  return available.has(key) ? `${base}assets/images/settlement/${key}.webp` : null;
+}
+
+/** Картинка будівлі: свого рівня, а поки її немає — найближчого нижчого. */
+export function buildingArtUrl(definitionId: string, level: number, available: ReadonlySet<string> = SETTLEMENT_ART): string | null {
+  for (let candidate = level; candidate >= 1; candidate--) {
+    const url = settlementArtUrl(`${definitionId}_${candidate}`, available);
+    if (url) return url;
+  }
+  return null;
+}
+
+/** Завантажує картинки села наперед, щоб вкладка «Поселення» не блимала під час відкриття. */
+export function warmSettlementArt(): void {
+  for (const key of SETTLEMENT_ART) {
+    const url = settlementArtUrl(key);
+    if (url) new Image().src = url;
+  }
+}

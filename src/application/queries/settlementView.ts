@@ -22,7 +22,9 @@ import {
 import { findHero, findSettlement, type GameState } from '../../domain/game/gameState';
 import { assignedTo } from '../../domain/population/population';
 import { housingCapacity, storageCapacity } from '../../domain/settlement/capacity';
-import { activeBuildings, type Settlement } from '../../domain/settlement/settlement';
+import { activeBuildings, type BuildingInstance, type Settlement } from '../../domain/settlement/settlement';
+import type { BuildingDefinition } from '../../domain/construction/buildingDefinition';
+import { marketLimit, maxWorkersAt, storageBonusAt, upgradeBuildingErrors, upgradeCost } from '../../domain/construction/buildingLevels';
 import type { DomainErrorCode } from '../../domain/shared/errors';
 import type { Id, Tier } from '../../domain/shared/schema';
 import { economyContextFor } from '../turn/economyPhase';
@@ -38,11 +40,29 @@ export interface ResourceView {
   readonly capacity: number;
 }
 
+/** Що змінить покращення будівлі (I-28, §7.2). */
+export interface UpgradeEffectView {
+  readonly kind: 'workers' | 'storage' | 'market';
+  readonly from: number;
+  readonly to: number;
+}
+
+/** Покращення будівлі на наступний рівень. */
+export interface BuildingUpgradeView {
+  readonly targetLevel: number;
+  readonly cost: ResourceBundle;
+  readonly missing: ResourceBundle;
+  readonly available: boolean;
+  /** Причини, з яких покращити зараз не можна. */
+  readonly blockedBy: readonly DomainErrorCode[];
+  readonly effects: readonly UpgradeEffectView[];
+}
+
 export interface SlotBuildingView {
   readonly id: Id;
   readonly definitionId: Id;
-  readonly status: 'constructing' | 'active';
-  readonly turnsRemaining: number;
+  /** Рівень будівлі I–III (I-28). */
+  readonly level: number;
   readonly workers: number;
   readonly maxWorkers: number;
   readonly canAddWorker: boolean;
@@ -51,13 +71,14 @@ export interface SlotBuildingView {
   readonly refund: ResourceBundle;
   /** Замовлення в черзі будівлі — знесення їх скасує (I-25). */
   readonly pendingOrders: number;
+  /** null — будівля не покращується (ратуша) або вже найвищого рівня. */
+  readonly upgrade: BuildingUpgradeView | null;
 }
 
 export interface SlotView {
   readonly id: Id;
   readonly index: number;
   readonly state: 'locked' | 'empty' | 'building';
-  readonly unlockQueued: boolean;
   readonly building: SlotBuildingView | null;
 }
 
@@ -65,29 +86,18 @@ export interface BuildOptionView {
   readonly definitionId: Id;
   readonly tier: Tier;
   readonly cost: ResourceBundle;
-  readonly buildTime: number;
   readonly maxWorkers: number;
-  /** Можна поставити в чергу просто зараз (у вільний відкритий слот). */
+  /** Можна звести просто зараз (у вільний відкритий слот). */
   readonly available: boolean;
   /** Причини, з яких будівля недоступна, крім слота. */
   readonly blockedBy: readonly DomainErrorCode[];
   readonly missing: ResourceBundle;
 }
 
-export interface QueueEntryView {
-  readonly kind: 'build' | 'unlockSlot' | 'upgradeTier';
-  /** ID визначення будівлі, номер слота або цільовий рівень — залежно від `kind`. */
-  readonly target: string;
-  readonly turnsRemaining: number;
-  readonly inProgress: boolean;
-}
-
 export interface UpgradeView {
   readonly targetTier: Tier | null;
   readonly maxTierReached: boolean;
-  readonly queued: boolean;
   readonly cost: ResourceBundle;
-  readonly time: number;
   readonly activeBuildings: number;
   readonly minActiveBuildings: number;
   readonly missingBuildingIds: readonly Id[];
@@ -198,9 +208,8 @@ export interface SettlementView {
   readonly slots: readonly SlotView[];
   readonly buildOptions: readonly BuildOptionView[];
   readonly unlock: { readonly cost: ResourceBundle; readonly affordable: boolean };
-  readonly queue: readonly QueueEntryView[];
-  readonly queueLimit: number;
-  readonly queueFull: boolean;
+  /** Будівельну дію цього ходу ще не використано (I-28). */
+  readonly constructionAvailable: boolean;
   readonly upgrade: UpgradeView;
   readonly market: { readonly active: boolean; readonly limit: number; readonly offers: readonly MarketOfferView[] };
   readonly army: ArmyView;
@@ -208,51 +217,78 @@ export interface SettlementView {
 
 function slotViews(settlement: Settlement, config: GameConfig): SlotView[] {
   return settlement.slots.map((slot) => {
-    const unlockQueued = settlement.constructionQueue.some((t) => t.kind === 'unlockSlot' && t.slotId === slot.id);
     const instance = slot.buildingId === null ? undefined : settlement.buildings.find((b) => b.id === slot.buildingId);
     if (!instance) {
-      return { id: slot.id, index: slot.index, state: slot.unlocked ? 'empty' : 'locked', unlockQueued, building: null };
+      return { id: slot.id, index: slot.index, state: slot.unlocked ? 'empty' : 'locked', building: null };
     }
     const definition = findBuildingDefinition(config, instance.definitionId);
     const workers = assignedTo(settlement.population, instance.id);
-    const maxWorkers = definition?.maxWorkers ?? 0;
+    const maxWorkers = definition ? maxWorkersAt(definition, instance.level, config) : 0;
     const active = instance.status === 'active';
     return {
       id: slot.id,
       index: slot.index,
       state: 'building',
-      unlockQueued,
       building: {
         id: instance.id,
         definitionId: instance.definitionId,
-        status: instance.status,
-        turnsRemaining: instance.turnsRemaining,
+        // Ратуша (житло, що не покращується окремо) росте разом із фортецею (I-28, §7.2).
+        level: definition && !definition.upgradeable && definition.housing !== undefined ? Math.min(settlement.tier, config.buildingLevels.maxLevel) : instance.level,
         workers,
         maxWorkers,
         canAddWorker: active && workers < maxWorkers && settlement.population.unemployed > 0,
         canRemoveWorker: workers > 0,
         demolishable: active && (definition?.demolishable ?? false),
-        refund: definition ? demolishRefund(definition, config) : {},
+        refund: definition ? demolishRefund(definition, instance.level, config) : {},
         pendingOrders: ordersOf(settlement, instance.id).length,
+        upgrade: definition ? buildingUpgradeView(settlement, instance, definition, config) : null,
       },
     };
   });
 }
 
-function buildOptions(settlement: Settlement, config: GameConfig, queueFull: boolean): BuildOptionView[] {
-  // Будівлі з нульовим часом (ратуша) існують від початку й не будуються.
+function buildingUpgradeView(
+  settlement: Settlement,
+  building: BuildingInstance,
+  definition: BuildingDefinition,
+  config: GameConfig,
+): BuildingUpgradeView | null {
+  if (!definition.upgradeable || building.level >= config.buildingLevels.maxLevel) return null;
+  const targetLevel = building.level + 1;
+  const cost = upgradeCost(definition, targetLevel, config);
+  const missing = missingResources(settlement.resources, cost);
+  const blockedBy: DomainErrorCode[] = [];
+  if (settlement.builtThisTurn) blockedBy.push('ALREADY_BUILT_THIS_TURN');
+  if (building.status !== 'active') blockedBy.push('BUILDING_NOT_ACTIVE');
+  blockedBy.push(...upgradeBuildingErrors(settlement, building, definition, config).map((e) => e.code));
+  if (Object.keys(missing).length > 0) blockedBy.push('INSUFFICIENT_RESOURCES');
+
+  const effects: UpgradeEffectView[] = [];
+  const add = (kind: UpgradeEffectView['kind'], from: number, to: number) => {
+    if (to > from) effects.push({ kind, from, to });
+  };
+  add('workers', maxWorkersAt(definition, building.level, config), maxWorkersAt(definition, targetLevel, config));
+  add('storage', storageBonusAt(definition, building.level, config), storageBonusAt(definition, targetLevel, config));
+  if (definition.market) {
+    const limitAt = (level: number) => Math.floor(config.market.limitPerResourcePerTurn * (config.buildingLevels.marketLimitFactor[level - 1] ?? 1));
+    add('market', limitAt(building.level), limitAt(targetLevel));
+  }
+  return { targetLevel, cost, missing, available: blockedBy.length === 0, blockedBy, effects };
+}
+
+function buildOptions(settlement: Settlement, config: GameConfig): BuildOptionView[] {
+  // Ратуша існує від початку й не будується.
   return config.buildings
-    .filter((definition) => definition.buildTime > 0)
+    .filter((definition) => definition.buildable)
     .map((definition) => {
       const blockedBy: DomainErrorCode[] = buildingAvailabilityErrors(settlement, definition).map((e) => e.code);
-      if (queueFull) blockedBy.push('QUEUE_FULL');
+      if (settlement.builtThisTurn) blockedBy.push('ALREADY_BUILT_THIS_TURN');
       const missing = missingResources(settlement.resources, definition.cost);
       if (Object.keys(missing).length > 0) blockedBy.push('INSUFFICIENT_RESOURCES');
       return {
         definitionId: definition.id,
         tier: definition.tier,
         cost: definition.cost,
-        buildTime: definition.buildTime,
         maxWorkers: definition.maxWorkers,
         available: blockedBy.length === 0,
         blockedBy,
@@ -261,31 +297,12 @@ function buildOptions(settlement: Settlement, config: GameConfig, queueFull: boo
     });
 }
 
-function queueViews(settlement: Settlement): QueueEntryView[] {
-  return settlement.constructionQueue.map((task, index) => {
-    let target: string;
-    switch (task.kind) {
-      case 'build':
-        target = settlement.buildings.find((b) => b.id === task.buildingId)?.definitionId ?? task.buildingId;
-        break;
-      case 'unlockSlot':
-        target = String(settlement.slots.find((s) => s.id === task.slotId)?.index ?? task.slotId);
-        break;
-      case 'upgradeTier':
-        target = String(task.targetTier);
-        break;
-    }
-    return { kind: task.kind, target, turnsRemaining: task.turnsRemaining, inProgress: index === 0 };
-  });
-}
-
-function upgradeView(settlement: Settlement, config: GameConfig, queueFull: boolean): UpgradeView {
-  const queued = settlement.constructionQueue.some((t) => t.kind === 'upgradeTier');
+function upgradeView(settlement: Settlement, config: GameConfig): UpgradeView {
   const requirements = upgradeRequirements(settlement, config);
   const maxTierReached = !requirements || settlement.tier >= config.construction.maxSettlementTier;
   if (!requirements) {
     return {
-      targetTier: null, maxTierReached: true, queued, cost: {}, time: 0, activeBuildings: 0,
+      targetTier: null, maxTierReached: true, cost: {}, activeBuildings: 0,
       minActiveBuildings: 0, missingBuildingIds: [], requiresStoryCondition: false, affordable: false, canStart: false,
     };
   }
@@ -297,9 +314,8 @@ function upgradeView(settlement: Settlement, config: GameConfig, queueFull: bool
   return {
     ...requirements,
     maxTierReached,
-    queued,
     affordable,
-    canStart: !maxTierReached && !queued && !queueFull && affordable && requirementsMet,
+    canStart: !maxTierReached && !settlement.builtThisTurn && affordable && requirementsMet,
   };
 }
 
@@ -438,7 +454,6 @@ export function getSettlementView(state: GameState, settlementId: Id, config: Ga
   if (!settlement) return null;
 
   const capacity = storageCapacity(settlement, config);
-  const queueFull = settlement.constructionQueue.length >= config.construction.maxQueueLength;
   const unlockCost = slotUnlockCost(settlement, config);
   const marketActive = hasActiveMarket(settlement, config);
 
@@ -454,15 +469,13 @@ export function getSettlementView(state: GameState, settlementId: Id, config: Ga
       housing: housingCapacity(settlement, config),
     },
     slots: slotViews(settlement, config),
-    buildOptions: buildOptions(settlement, config, queueFull),
-    unlock: { cost: unlockCost, affordable: canAfford(settlement.resources, unlockCost) && !queueFull },
-    queue: queueViews(settlement),
-    queueLimit: config.construction.maxQueueLength,
-    queueFull,
-    upgrade: upgradeView(settlement, config, queueFull),
+    buildOptions: buildOptions(settlement, config),
+    unlock: { cost: unlockCost, affordable: canAfford(settlement.resources, unlockCost) && !settlement.builtThisTurn },
+    constructionAvailable: !settlement.builtThisTurn,
+    upgrade: upgradeView(settlement, config),
     market: {
       active: marketActive,
-      limit: config.market.limitPerResourcePerTurn,
+      limit: marketLimit(settlement, config),
       offers: RESOURCE_TYPES.flatMap((resource) => {
         const price = config.market.prices[resource];
         return price ? [{ resource, ...price, remaining: remainingTradeLimit(settlement, resource, config) }] : [];

@@ -218,7 +218,7 @@ test.describe('глобальна карта 48 × 36 (Етап 4)', () => {
   test('вкладки перемикаються між картою й поселенням', async ({ page }) => {
     await startCampaign(page);
     await page.getByRole('tab', { name: /Поселення/ }).click();
-    await expect(page.locator('[data-slot=slot-1]')).toHaveAccessibleName('Слот 1: Ратуша');
+    await expect(page.locator('[data-slot=slot-1]')).toHaveAccessibleName('Ділянка 1: Ратуша, рівень I');
     await page.getByRole('tab', { name: /Карта/ }).click();
     await expect(canvas(page)).toBeVisible();
   });
@@ -245,7 +245,7 @@ test.describe('замок на карті: вибір і вхід', () => {
 
     await clickCell(page, 6, 18);
     await expect(page.getByRole('tab', { name: /Поселення/ })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.locator('[data-slot=slot-1]')).toHaveAccessibleName('Слот 1: Ратуша');
+    await expect(page.locator('[data-slot=slot-1]')).toHaveAccessibleName('Ділянка 1: Ратуша, рівень I');
   });
 
   test('клік деінде знімає вибір; герой поза замком повертається кнопкою «Вести героя сюди»', async ({ page }) => {

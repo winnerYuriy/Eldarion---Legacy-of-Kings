@@ -17,8 +17,9 @@ const barracks = (id = 'building-new'): BuildingInstance => ({
   id,
   definitionId: 'barracks',
   slotId: 'slot-5',
-  status: 'constructing',
-  turnsRemaining: 3,
+  status: 'active',
+  turnsRemaining: 0,
+  level: 1,
 });
 
 describe('createInitialSettlement (GAME_BALANCE.md §3.1)', () => {
@@ -70,12 +71,7 @@ describe('placeBuildingInSlot', () => {
     if (!result.ok) return;
     expect(result.value.slots[4]?.buildingId).toBe('building-new');
     expect(result.value.buildings).toHaveLength(5);
-    // Споруда, що будується, має бути в черзі — так її ставить startConstruction.
-    const queued: Settlement = {
-      ...result.value,
-      constructionQueue: [{ kind: 'build', buildingId: 'building-new', turnsRemaining: 3 }],
-    };
-    expect(checkSettlementInvariants(queued, config)).toEqual([]);
+    expect(checkSettlementInvariants(result.value, config)).toEqual([]);
     expect(before.slots[4]?.buildingId).toBeNull();
   });
 
@@ -140,8 +136,8 @@ describe('призначення працівників у поселенні', 
     expect(result.ok && checkSettlementInvariants(result.value, config)).toEqual([]);
   });
 
-  it('не призначає на будівлю, що будується, ратушу чи неіснуючу будівлю', () => {
-    const placed = placeBuildingInSlot(initial(), 'slot-5', barracks());
+  it('не призначає на будівлю, що будується (старе збереження), ратушу чи неіснуючу будівлю', () => {
+    const placed = placeBuildingInSlot(initial(), 'slot-5', { ...barracks(), status: 'constructing', turnsRemaining: 3 });
     expect(placed.ok).toBe(true);
     if (!placed.ok) return;
 

@@ -11,6 +11,7 @@ import {
 } from '../construction/settlementTier';
 import { ROAD_SYMBOL, TERRAIN_LEGEND, scenarioSchema } from '../campaign/scenario';
 import type { CampaignCondition, CampaignEffect } from '../campaign/campaignDefinition';
+import { buildingLevelsSchema } from '../construction/buildingLevelRules';
 import { constructionRulesSchema } from '../construction/constructionRules';
 import { economyRulesSchema } from '../economy/economyRules';
 import { marketRulesSchema } from '../economy/marketRules';
@@ -57,6 +58,7 @@ export type StartingSettlement = z.infer<typeof startingSettlementSchema>;
 export const gameConfigSchema = z.object({
   economy: economyRulesSchema,
   construction: constructionRulesSchema,
+  buildingLevels: buildingLevelsSchema,
   market: marketRulesSchema,
   army: armyRulesSchema,
   battle: battleRulesSchema,
@@ -223,6 +225,19 @@ function checkBuildings(config: GameConfig): DomainError[] {
 
 function checkConstructionAndMarket(config: GameConfig): DomainError[] {
   const errors: DomainError[] = [];
+  const levels = config.buildingLevels;
+  for (const [name, factors] of [
+    ['workerFactor', levels.workerFactor],
+    ['storageFactor', levels.storageFactor],
+    ['marketLimitFactor', levels.marketLimitFactor],
+  ] as const) {
+    if (factors.length !== levels.maxLevel) {
+      errors.push(ruleViolation('building level factors cover every level', { name, length: factors.length }));
+    }
+  }
+  if (levels.upgradeCostFactor.length !== levels.maxLevel - 1 || levels.upgradeExtraCost.length !== levels.maxLevel - 1) {
+    errors.push(ruleViolation('upgrade costs cover levels 2..maxLevel'));
+  }
   if (!findSettlementTier(config, config.construction.maxSettlementTier)) {
     errors.push(ruleViolation('maxSettlementTier is a defined tier', {
       tier: config.construction.maxSettlementTier,

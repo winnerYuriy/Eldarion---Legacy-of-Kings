@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { closeMissionEvents, enterMenu, menuItem, openMainMenu, trackErrors } from './helpers';
+import { closeMissionEvents, menuItem, openMainMenu, reloadWithAutosave, trackErrors } from './helpers';
 
 const canvas = (page: Page) => page.getByRole('img', { name: /Глобальна карта/ });
 const eventWindow = (page: Page, id: string) => page.locator(`[data-window="event-${id}"]`);
@@ -9,27 +9,6 @@ async function newCampaign(page: Page) {
   await menuItem(page, 'Нова гра').click();
   await page.getByRole('textbox').fill('Остап');
   await page.getByRole('button', { name: 'Почати кампанію' }).click();
-  await expect(canvas(page)).toHaveAttribute('data-ready', 'true', { timeout: 15_000 });
-}
-
-/** Правка автозбереження (I-24) й повторне завантаження гри з нього. */
-async function reloadWith(page: Page, change: (state: Record<string, unknown>) => void) {
-  await expect
-    .poll(() => page.evaluate(async () => navigator.storage.getDirectory().then((r) => r.getFileHandle('avtosave')).then(() => true, () => false)))
-    .toBe(true);
-  await page.evaluate(`(async () => {
-    const root = await navigator.storage.getDirectory();
-    const handle = await root.getFileHandle('avtosave');
-    const record = JSON.parse(await (await handle.getFile()).text());
-    (${change.toString()})(record.state);
-    const writable = await handle.createWritable();
-    await writable.write(JSON.stringify(record));
-    await writable.close();
-  })()`);
-  await page.reload();
-  await enterMenu(page);
-  await menuItem(page, 'Продовжити').click();
-  await page.getByRole('dialog', { name: 'Продовжити' }).locator('[data-slot=auto]').getByRole('button', { name: 'Завантажити' }).click();
   await expect(canvas(page)).toHaveAttribute('data-ready', 'true', { timeout: 15_000 });
 }
 
@@ -64,7 +43,7 @@ test.describe('місія «Вигнанець» (Етап 7)', () => {
     await newCampaign(page);
     await closeMissionEvents(page);
     await page.getByRole('button', { name: 'Завершити хід' }).click();
-    await reloadWith(page, (state) => {
+    await reloadWithAutosave(page, (state) => {
       (state as { turn: number }).turn = 6;
       (state as { explored: string }).explored = '1'.repeat((state as { explored: string }).explored.length);
       // Герой поруч із шахтою — камера стоїть на ній.
@@ -99,7 +78,7 @@ test.describe('місія «Вигнанець» (Етап 7)', () => {
     await newCampaign(page);
     await closeMissionEvents(page);
     await page.getByRole('button', { name: 'Завершити хід' }).click();
-    await reloadWith(page, (state) => {
+    await reloadWithAutosave(page, (state) => {
       (state as { turn: number }).turn = 30;
     });
 

@@ -33,3 +33,6 @@ Thumbs.db
 
 # Вхідні матеріали для оцінки (не входять у гру)
 incoming-art/
+
+# Superpowers scratch (plan ledgers)
+.superpowers/

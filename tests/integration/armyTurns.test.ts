@@ -12,7 +12,7 @@ import { loadGameConfig } from '../../src/infrastructure/config/loadGameConfig';
 const config = loadGameConfig();
 const FORT = 'fort_ashford';
 
-/** Сесія, у якій казарму збудовано командами (3 ходи). */
+/** Сесія, у якій казарму збудовано командою; три ходи — запас ресурсів для тестів найму. */
 function sessionWithBarracks() {
   const session = createGameSession(config);
   const run = (command: Record<string, unknown>) => {

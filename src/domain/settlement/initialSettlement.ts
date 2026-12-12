@@ -31,6 +31,7 @@ export function createInitialSettlement(config: GameConfig): Settlement {
     slotId: slotId(i + 1),
     status: 'active',
     turnsRemaining: 0,
+    level: 1,
   }));
 
   const slots: BuildingSlot[] = Array.from({ length: tier.totalSlots }, (_, i) => ({
@@ -67,6 +68,7 @@ export function createInitialSettlement(config: GameConfig): Settlement {
     buildings,
     slotUnlocksThisTier: 0,
     constructionQueue: [],
+    builtThisTurn: false,
     orderQueue: [],
     marketTradedThisTurn: {},
     garrisonArmyId: null,

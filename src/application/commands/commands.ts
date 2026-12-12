@@ -6,8 +6,9 @@ import { queueRecruitment } from '../../domain/army/recruitment';
 import type { GameConfig } from '../../domain/config/gameConfig';
 import {
   demolishBuilding,
-  startConstruction,
+  constructBuilding,
   unlockSlot,
+  upgradeBuilding,
   upgradeSettlement,
 } from '../../domain/construction/construction';
 import { resolveEvent, updateCampaign } from '../../domain/campaign/campaign';
@@ -36,6 +37,7 @@ const settlementCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('StartConstruction'), ...settlementCommand, slotId: idSchema, definitionId: idSchema }),
   z.object({ type: z.literal('UnlockSlot'), ...settlementCommand, slotId: idSchema }),
   z.object({ type: z.literal('DemolishBuilding'), ...settlementCommand, buildingId: idSchema }),
+  z.object({ type: z.literal('UpgradeBuilding'), ...settlementCommand, buildingId: idSchema }),
   z.object({ type: z.literal('UpgradeSettlement'), ...settlementCommand }),
   z.object({
     type: z.literal('TradeResource'),
@@ -140,7 +142,7 @@ function applyToSettlement(
     case 'StartConstruction': {
       const allocated = allocateId(state, NEW_BUILDING_ID_PREFIX);
       return withSettlement(
-        startConstruction(settlement, command.slotId, command.definitionId, allocated.id, config),
+        constructBuilding(settlement, command.slotId, command.definitionId, allocated.id, config),
         allocated.state,
       );
     }
@@ -150,6 +152,8 @@ function applyToSettlement(
       const outcome = demolishBuilding(settlement, command.buildingId, config);
       return outcome.ok ? ok(replaceSettlement(state, outcome.value.settlement)) : outcome;
     }
+    case 'UpgradeBuilding':
+      return withSettlement(upgradeBuilding(settlement, command.buildingId, config));
     case 'UpgradeSettlement':
       return withSettlement(upgradeSettlement(settlement, config));
     case 'TradeResource':
