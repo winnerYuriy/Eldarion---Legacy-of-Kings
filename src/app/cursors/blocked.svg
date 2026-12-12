@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <g transform="translate(1.6 1.6) rotate(-45)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M0 0 L5.4 9.2 L3.7 21.5 L-3.7 21.5 L-5.4 9.2 Z" fill="#77736d" stroke="#1c1209" stroke-width="1.5"/>
+    <path d="M0 1.6 L-4.5 9.4 L-3.1 20.8 L0 20.8 Z" fill="#a7a29a"/>
+    <path d="M0 4 V19.5" stroke="#1c1209" stroke-opacity=".35" stroke-width=".8"/>
+    <path d="M-2.2 24 H2.2 V31 H-2.2 Z" fill="#4d4a46" stroke="#1c1209" stroke-width="1.3"/>
+    <path d="M-2 26.3 L2 25 M-2 29 L2 27.7" stroke="#8f8778" stroke-width=".9"/>
+    <path d="M-8.6 20.4 Q-4 23 0 22.4 Q4 23 8.6 20.4 L8 23.8 Q4 25.8 0 25.4 Q-4 25.8 -8 23.8 Z" fill="#8f8778" stroke="#1c1209" stroke-width="1.3"/>
+    <g transform="translate(0 34)">
+      <path d="M0 -4.9 L1.4 -2.9 L3.5 -3.5 L2.9 -1.4 L4.9 0 L2.9 1.4 L3.5 3.5 L1.4 2.9 L0 4.9 L-1.4 2.9 L-3.5 3.5 L-2.9 1.4 L-4.9 0 L-2.9 -1.4 L-3.5 -3.5 L-1.4 -2.9 Z" fill="#8f8778" stroke="#1c1209" stroke-width="1"/>
+      <circle r="1.7" fill="#5d574d"/>
+    </g>
+  </g>
+  <g transform="translate(24.2 7.8)"><circle r="5.4" fill="none" stroke="#1c1209" stroke-width="4"/><path d="M-3.6 3.6 L3.6 -3.6" stroke="#1c1209" stroke-width="4"/><circle r="5.4" fill="none" stroke="#d8452f" stroke-width="2.2"/><path d="M-3.7 3.7 L3.7 -3.7" stroke="#d8452f" stroke-width="2.2"/></g>
+</svg>

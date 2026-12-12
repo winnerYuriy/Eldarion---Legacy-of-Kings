@@ -261,7 +261,7 @@ Edit the attached picture. Keep the same camera angle, art style, colours, light
 Draw one single game building in exactly the same art style, camera angle and light as the attached picture: <опис>. The whole building is visible and centred, standing on a small patch of earth and grass. Plain pure white background, no shadow on the background, nothing else around, no text. Square 1:1.
 ```
 
-**Ділянка без будівлі** (`plot_empty`, `plot_locked`): у тому самому промпті замінити `one single game building` на `one single small square piece of land with no building on it`, а `The whole building is visible` — на `The whole piece of land is visible`. Інакше на ділянці з'явиться комора чи хата.
+**Ділянка без будівлі** (`plot_empty`): у тому самому промпті замінити `one single game building` на `one single small square piece of land with no building on it`, а `The whole building is visible` — на `The whole piece of land is visible`. Інакше на ділянці з'явиться комора чи хата.
 
 #### Тло `village_bg` (16:9)
 
@@ -318,6 +318,5 @@ single isolated building, centered, standing on a small square patch of packed e
 | `market_2` | `a small market square with several stalls, a timber trading hall and crates of goods` |
 | `market_3` | `a busy stone market hall with arches, colourful stalls around it, scales and goods, blue sun banners` |
 | `plot_empty` | `an empty cleared building plot of bare earth with a low wattle fence around it and a few wooden stakes` |
-| `plot_locked` | `a small patch overgrown with thick bushes, brambles, tall grass and a fallen log` |
 
 **Кінець документа ART_PROMPTS.md, версія 1.3.**

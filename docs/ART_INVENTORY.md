@@ -27,7 +27,7 @@
 | `public/assets/video/intro.mp4` | Вступний ролик між завантаженням і меню; пропускається, вимикається в налаштуваннях. Варто стиснути до 2–3 МБ |
 | `public/assets/images/units/{militia,spearman,archer,swordsman,crossbowman,shieldbearer}.webp` | Військо гравця: жетони в битві, панель «Зараз діє», армія героя, гарнізон, найм у казармі |
 | `public/assets/images/heroes/yarema.webp` | Портрет Яреми у вікнах подій місії (з `incoming-art/heroes/yarema_portrait.jpg`, обрізано водяний знак, 234 × 234) |
-| `public/assets/images/settlement/` | Мальоване село на вкладці «Поселення»: тло `village_bg`, будівлі `<id>_<рівень>`, ділянки `plot_empty`, `plot_locked`. Є: тло, обидві ділянки, `town_hall_1`, `farm_1`, `sawmill_1`, `quarry_1`, `barracks_1`. Фон прибирає `python tools/cutout-buildings.py incoming-art/settlement public/assets/images/settlement <ключ>=<файл> …`; новий ключ додається в `SETTLEMENT_ART` (`src/presentation/assets.ts`). Без картинки свого рівня будівля показує нижчий рівень, без жодної — табличку |
+| `public/assets/images/settlement/` | Мальоване село на вкладці «Поселення»: тло `village_bg`, будівлі `<id>_<рівень>`, ділянка `plot_empty`. Закрите місце — просто трава (рішення власника 2026-12-12). Є: тло, вільна ділянка `plot_empty`, `town_hall_1`, `farm_1`, `sawmill_1`, `quarry_1`, `barracks_1`. Фон прибирає `python tools/cutout-buildings.py incoming-art/settlement public/assets/images/settlement <ключ>=<файл> …`; новий ключ додається в `SETTLEMENT_ART` (`src/presentation/assets.ts`). Без картинки свого рівня будівля показує нижчий рівень, без жодної — табличку |
 | `public/assets/images/units/bandit_{militia,spearman,archer}.webp` | Розбійники: ті самі типи юнітів, власний набір зображень (вибирається за власником армії) |
 
 **Юніти** згенеровано власником у Leonardo.ai за промптами `docs/ART_PROMPTS.md` (2026-12-02). Фон і тінь прибирає `tools/cutout-units.py` (Pillow, NumPy, SciPy): `python tools/cutout-units.py incoming-art/units public/assets/images/units <id> …`. Юніт без зображення показується значком. Арбалетника перегенеровано за оновленим промптом (перший варіант відхилено: не видно арбалета, щит кольору розбійників).
@@ -91,7 +91,7 @@
 
 ### 1.7 — 2026-12-12
 
-Підключено тло села й перші 7 картинок від власника (Leonardo.ai: Seedream 5.0 — тло, Lucid Origin — будівлі). З вільної ділянки прибрано намальовану комору.
+Підключено тло села й 6 картинок від власника; зарості (`plot_locked`) прибрано на його прохання. Додано власні курсори гри: `src/app/cursors/` (SVG, намальовані для гри; PNG робить `tools/render-cursors.mjs`). Картинки села зроблено в Leonardo.ai: Seedream 5.0 — тло, Lucid Origin — будівлі. З вільної ділянки прибрано намальовану комору.
 
 ### 1.6 — 2026-12-11
 

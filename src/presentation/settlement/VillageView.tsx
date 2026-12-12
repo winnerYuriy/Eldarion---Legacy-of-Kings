@@ -14,7 +14,8 @@ interface VillageViewProps {
 
 /**
  * Мальоване село (специфікація §8): картина-тло 16:9, на ній ділянки-кнопки.
- * Будівля без картинки показується круглою «табличкою» з емодзі й рівнем.
+ * Закрите місце — просто трава: його контур і підписи всіх ділянок видно лише при
+ * наведенні чи з клавіатури. Будівля без картинки показується круглою «табличкою» з емодзі.
  */
 export function VillageView({ view, onOpen }: VillageViewProps) {
   const background = settlementArtUrl('village_bg');
@@ -34,7 +35,7 @@ export function VillageView({ view, onOpen }: VillageViewProps) {
 }
 
 function plotArt(slot: SlotView): string | null {
-  if (slot.state === 'locked') return settlementArtUrl('plot_locked');
+  if (slot.state === 'locked') return null;
   if (!slot.building) return settlementArtUrl('plot_empty');
   return buildingArtUrl(slot.building.definitionId, slot.building.level);
 }
@@ -55,7 +56,7 @@ function plotStyle({ x, y, scale = 1 }: PlotPosition): CSSProperties {
 function Plot({ slot, position, onOpen }: { slot: SlotView; position: PlotPosition; onOpen: (slotId: string) => void }) {
   const art = plotArt(slot);
   const building = slot.building;
-  const icon = slot.state === 'locked' ? '🌿' : building ? buildingIcon(building.definitionId) : '🌱';
+  const icon = building ? buildingIcon(building.definitionId) : '🌱';
   const title = slot.state === 'locked' ? t.lockedPlotCaption : building ? buildingName(building.definitionId) : t.emptyPlotCaption;
 
   return (
@@ -68,19 +69,22 @@ function Plot({ slot, position, onOpen }: { slot: SlotView; position: PlotPositi
       style={plotStyle(position)}
       onClick={() => onOpen(slot.id)}
     >
-      {art ? (
-        <img className="plot__art" src={art} alt="" />
-      ) : (
+      {slot.state === 'locked' && (
+        <svg className="plot__outline" viewBox="0 0 100 50" aria-hidden="true">
+          <polygon points="50,1.5 97,25 50,48.5 3,25" />
+        </svg>
+      )}
+      {art && <img className="plot__art" src={art} alt="" />}
+      {!art && slot.state !== 'locked' && (
         <span className="plot__sign" aria-hidden="true">
           {icon}
-          {building && <span className="plot__level">{levelName(building.level)}</span>}
         </span>
       )}
       <span className="plot__caption" aria-hidden="true">
         {title}
         {building && (
           <span className="plot__workers">
-            {levelName(building.level)}
+            {t.level} {levelName(building.level)}
             {building.maxWorkers > 0 && ` · 👷 ${building.workers}/${building.maxWorkers}`}
           </span>
         )}

@@ -45,10 +45,46 @@ test.describe('екран поселення (Етап 3)', () => {
       return image.naturalWidth;
     });
     expect(backgroundWidth).toBe(1792);
-    await expect(page.locator('.plot__art')).toHaveCount(8);
+    // Чотири будівлі й вільна ділянка; на закритих місцях — лише трава.
+    await expect(page.locator('.plot__art')).toHaveCount(5);
+    await expect(page.locator('.plot--locked .plot__art, .plot--locked .plot__sign')).toHaveCount(0);
     await expect
       .poll(() => page.locator('.plot__art').evaluateAll((all) => all.every((image) => (image as HTMLImageElement).naturalWidth > 0)))
       .toBe(true);
+  });
+
+  test('підписи з\'являються лише при наведенні або з клавіатури', async ({ page }) => {
+    await startCampaign(page);
+    await page.mouse.move(2, 2);
+    const caption = (id: string) => slot(page, id).locator('.plot__caption');
+    for (const id of ['slot-1', 'slot-2', 'slot-5', 'slot-6']) await expect(caption(id)).toBeHidden();
+    await expect(slot(page, 'slot-6').locator('.plot__outline')).toBeHidden();
+
+    await slot(page, 'slot-2').hover();
+    await expect(caption('slot-2')).toBeVisible();
+    await expect(caption('slot-2')).toHaveText('ФермаРівень I · 👷 10/10');
+    await expect(caption('slot-1')).toBeHidden();
+
+    // Порожнє закрите місце видно, щойно на нього навести.
+    await slot(page, 'slot-6').hover();
+    await expect(slot(page, 'slot-6').locator('.plot__outline')).toBeVisible();
+    await expect(caption('slot-6')).toHaveText('Нерозчищене місце');
+    await expect(caption('slot-2')).toBeHidden();
+
+    await page.mouse.move(2, 2);
+    await slot(page, 'slot-2').focus();
+    await page.keyboard.press('Tab');
+    await expect(caption('slot-3')).toBeVisible();
+  });
+
+  test('гра має власний курсор: звичайний, для кнопок і для недоступного', async ({ page }) => {
+    await startCampaign(page);
+    const cursor = (selector: string) => page.locator(selector).first().evaluate((element) => getComputedStyle(element).cursor);
+    const normal = await cursor('body');
+    const button = await cursor('[data-slot=slot-2]');
+    const blocked = await cursor('.button:disabled');
+    for (const value of [normal, button, blocked]) expect(value).toMatch(/url\(/);
+    expect(new Set([normal, button, blocked]).size).toBe(3);
   });
 
   test('ділянка з клавіатури: Enter відкриває вікно, Esc закриває й повертає фокус', async ({ page }) => {
@@ -239,7 +275,7 @@ test.describe('екран поселення (Етап 3)', () => {
         const parts = [...document.querySelectorAll('.plot')].flatMap((plot) =>
           ['.plot__sign', '.plot__caption'].flatMap((selector) => {
             const element = plot.querySelector(selector);
-            return element ? [{ slot: plot.getAttribute('data-slot'), rect: element.getBoundingClientRect() }] : [];
+            return element ? [{ slot: plot.getAttribute('data-slot'), selector, rect: element.getBoundingClientRect() }] : [];
           }),
         );
         const found: string[] = [];
@@ -248,7 +284,8 @@ test.describe('екран поселення (Етап 3)', () => {
             found.push(`${a.slot} за краєм`);
           }
           for (const b of parts) {
-            if (a.slot! >= b.slot!) continue;
+            // Підпис видно лише один — під курсором, тож між собою порівнюємо самі будівлі.
+            if (a.slot! >= b.slot! || a.selector !== '.plot__sign' || b.selector !== '.plot__sign') continue;
             const x = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
             const y = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
             if (x > 0 && y > 0) found.push(`${a.slot}–${b.slot}`);

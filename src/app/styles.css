@@ -17,6 +17,15 @@
   --font-body: Georgia, 'Times New Roman', serif;
   --font-ui: system-ui, 'Segoe UI', sans-serif;
 
+  /*
+   * Власні курсори (джерела — cursors/*.svg, PNG робить tools/render-cursors.mjs).
+   * Числа — гаряча точка; останнє слово — запасний системний курсор.
+   */
+  --cursor-default: image-set(url('./cursors/default.png') 1x, url('./cursors/default@2x.png') 2x) 2 2, default;
+  --cursor-pointer: image-set(url('./cursors/pointer.png') 1x, url('./cursors/pointer@2x.png') 2x) 2 2, pointer;
+  --cursor-blocked: image-set(url('./cursors/blocked.png') 1x, url('./cursors/blocked@2x.png') 2x) 2 2, not-allowed;
+  --cursor-move: image-set(url('./cursors/move.png') 1x, url('./cursors/move@2x.png') 2x) 16 16, grabbing;
+
   --radius: 6px;
   --shadow-window: 0 24px 64px rgb(0 0 0 / 0.65), 0 0 0 1px rgb(0 0 0 / 0.6);
 
@@ -38,6 +47,7 @@ body,
 
 body {
   margin: 0;
+  cursor: var(--cursor-default);
   overflow: hidden;
   user-select: none;
 }
@@ -47,6 +57,12 @@ input,
 select {
   font: inherit;
   color: inherit;
+}
+
+button,
+select,
+label {
+  cursor: var(--cursor-default);
 }
 
 :focus-visible {
@@ -86,7 +102,7 @@ select {
   color: var(--c-text);
   font-family: var(--font-display);
   letter-spacing: 0.06em;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   transition: border-color 120ms, background 120ms, color 120ms;
 }
 
@@ -97,7 +113,7 @@ select {
 
 .button:disabled {
   opacity: 0.45;
-  cursor: not-allowed;
+  cursor: var(--cursor-blocked);
 }
 
 .button--primary {
@@ -221,7 +237,7 @@ select {
   letter-spacing: 0.18em;
   text-transform: uppercase;
   text-shadow: 0 0 14px rgb(243 213 140 / 0.6), 0 2px 6px #000;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   animation: pulse 2s ease-in-out infinite;
 }
 
@@ -253,7 +269,7 @@ select {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 
 .intro-screen__skip {
@@ -267,7 +283,7 @@ select {
   color: var(--c-text);
   font-family: var(--font-display);
   letter-spacing: 0.08em;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   opacity: 0.75;
   transition: opacity 150ms, border-color 150ms;
 }
@@ -353,7 +369,7 @@ select {
   text-transform: uppercase;
   text-shadow: 0 1px 2px #000;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   transition:
     transform 70ms ease-out,
     box-shadow 120ms ease-out,
@@ -478,7 +494,7 @@ select {
   border-radius: var(--radius);
   background: transparent;
   color: var(--c-text-muted);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 
 .window__close:hover {
@@ -617,7 +633,7 @@ select {
 
 .setting--toggle {
   grid-template-columns: auto 1fr;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 
 .setting__value {
@@ -658,7 +674,7 @@ select {
   color: var(--c-text-muted);
   font-family: var(--font-display);
   letter-spacing: 0.06em;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 
 .tabs__tab:hover { color: var(--c-text); }
@@ -981,7 +997,7 @@ kbd {
   border: 0;
   background: none;
   color: inherit;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 
 .plot:focus-visible {
@@ -1005,11 +1021,6 @@ kbd {
   line-height: 1;
   transform: translateX(-50%);
   transition: transform 120ms, box-shadow 120ms;
-}
-
-.plot--locked .plot__sign {
-  border-color: #2d4320;
-  background: radial-gradient(circle at 35% 30%, #7c9b52, #3f5f2a);
 }
 
 .plot--empty .plot__sign {
@@ -1037,24 +1048,32 @@ kbd {
   filter: drop-shadow(0 0 3px var(--c-gold-bright)) brightness(1.08);
 }
 
-.plot__level {
+/* Закрите місце: лише трава, контур з'являється при наведенні. */
+.plot__outline {
   position: absolute;
-  right: -0.35rem;
-  bottom: -0.3rem;
-  min-width: 1.3rem;
-  padding: 0 0.25rem;
-  border: 1px solid var(--c-gold);
-  border-radius: 0.6rem;
-  background: #2b1f12;
-  color: var(--c-gold-bright);
-  font-family: var(--font-ui);
-  font-size: 0.68rem;
-  line-height: 1.3;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  visibility: hidden;
+  overflow: visible;
+  fill: rgb(255 226 150 / 0.42);
+  stroke: #fff0b8;
+  stroke-width: 2;
+  stroke-dasharray: 6 3;
+  filter: drop-shadow(0 0 1.5px rgb(40 24 4 / 0.95));
+}
+
+/* На сенсорному екрані навести нічим — тихий контур підказує, де місце можна розчистити. */
+@media (hover: none) {
+  .plot__outline {
+    visibility: visible;
+    opacity: 0.45;
+  }
 }
 
 .plot__caption {
   position: absolute;
-  top: 78%;
+  top: calc(100% + 0.6rem);
   left: 50%;
   z-index: 200;
   display: grid;
@@ -1065,10 +1084,20 @@ kbd {
   background: rgb(20 14 8 / 0.75);
   color: var(--c-text);
   font-family: var(--font-ui);
-  font-size: 0.66rem;
-  line-height: 1.2;
+  font-size: 0.8rem;
+  line-height: 1.3;
   text-align: center;
   white-space: nowrap;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.plot:hover .plot__caption,
+.plot:focus-visible .plot__caption,
+.plot:hover .plot__outline,
+.plot:focus-visible .plot__outline {
+  visibility: visible;
+  opacity: 1;
 }
 
 .plot__workers {
@@ -1096,7 +1125,7 @@ kbd {
   border-radius: 50%;
   background: #241c13;
   color: var(--c-gold-bright);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   transition: transform 60ms;
 }
 
@@ -1106,7 +1135,7 @@ kbd {
 
 .worker-button:disabled {
   opacity: 0.35;
-  cursor: not-allowed;
+  cursor: var(--cursor-blocked);
 }
 
 .building-window__heading {
@@ -1312,7 +1341,7 @@ kbd {
   background: transparent;
   color: var(--c-text-muted);
   font-family: var(--font-display);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 
 .view-tabs__tab:hover {
@@ -1346,12 +1375,12 @@ kbd {
 
 .map-canvas {
   display: block;
-  cursor: grab;
+  cursor: var(--cursor-default);
   touch-action: none;
 }
 
 .map-canvas:active {
-  cursor: grabbing;
+  cursor: var(--cursor-move);
 }
 
 .map-canvas:focus-visible {
@@ -1384,7 +1413,7 @@ kbd {
   margin-bottom: 0.5rem;
   border: 1px solid var(--c-border-soft);
   border-radius: 6px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   touch-action: none;
 }
 
@@ -1641,7 +1670,7 @@ kbd {
   padding: 0;
   border: 1px solid rgb(0 0 0 / 0.35);
   border-radius: 3px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   font: inherit;
   color: inherit;
 }
@@ -1658,7 +1687,7 @@ kbd {
 .battle-cell--swamp { background: #3f5248 repeating-linear-gradient(0deg, transparent 0 6px, rgb(120 160 150 / 0.25) 6px 7px); }
 .battle-cell--rocky { background: #6b6a5e radial-gradient(circle at 60% 55%, #8b8a7c 0 18%, transparent 20%); }
 .battle-cell--fortification { background: #6e5a44 repeating-linear-gradient(90deg, #6e5a44 0 8px, #5a4936 8px 10px); }
-.battle-cell--impassable { background: #2a2622; cursor: default; }
+.battle-cell--impassable { background: #2a2622; cursor: var(--cursor-default); }
 
 .battle-cell--move {
   box-shadow: inset 0 0 0 2px rgb(140 220 120 / 0.85);

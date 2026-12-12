@@ -429,8 +429,8 @@ export const strings = {
     emptySlot: 'Вільна ділянка',
     lockedSlot: 'Заблокована ділянка',
     /** Короткі підписи на картині села; повна назва — в aria-label. */
-    emptyPlotCaption: 'Вільна',
-    lockedPlotCaption: 'Зарості',
+    emptyPlotCaption: 'Вільна ділянка',
+    lockedPlotCaption: 'Нерозчищене місце',
     build: 'Будувати',
     unlock: 'Розчистити',
     workers: 'Працівники',
@@ -448,7 +448,7 @@ export const strings = {
     noUpgrade: 'Найвищий рівень.',
     upgradeLater: 'Покращення цієї будівлі з’явиться згодом.',
     unlockTitle: 'Розчистити ділянку',
-    unlockNote: 'Зарості прибирають одразу — це будівельна дія ходу.',
+    unlockNote: 'Місце розчищають одразу — це будівельна дія ходу.',
     upgradeEffects: { workers: 'Робочих місць', storage: 'Склад', market: 'Ліміт ринку' },
     demolishOrdersNote:
       'Їх буде скасовано, витрачене не повернеться. Мешканці з найму повернуться у вільні, якщо вистачить житла.',

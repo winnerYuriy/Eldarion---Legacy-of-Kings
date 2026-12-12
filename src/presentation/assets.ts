@@ -105,13 +105,12 @@ export function unitArtUrl(unitTypeId: string, ownerId?: string): string | null 
 /**
  * Картинки мальованого села (специфікація §8, `docs/ART_PROMPTS.md` §6.7):
  * `public/assets/images/settlement/<ключ>.webp`. Ключі: `village_bg`, `plot_empty`,
- * `plot_locked`, `<buildingId>_<рівень>` (ратуша — рівень фортеці). Ключ, якого тут
+ * `<buildingId>_<рівень>` (ратуша — рівень фортеці). Ключ, якого тут
  * немає, показується заглушкою — без запиту до сервера.
  */
 export const SETTLEMENT_ART: ReadonlySet<string> = new Set([
   'village_bg',
   'plot_empty',
-  'plot_locked',
   'town_hall_1',
   'farm_1',
   'sawmill_1',
