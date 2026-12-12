@@ -20,6 +20,7 @@ export function UnlockWindow({ slotIndex, cost, affordable, reason, onUnlock, on
   return (
     <Window
       name="unlock"
+      initialFocus="dialog"
       title={`${t.unlockTitle} · ${t.plot} ${slotIndex}`}
       onClose={onClose}
       size="small"

@@ -428,6 +428,9 @@ export const strings = {
     slotsTitle: 'Будівлі фортеці',
     emptySlot: 'Вільна ділянка',
     lockedSlot: 'Заблокована ділянка',
+    /** Короткі підписи на картині села; повна назва — в aria-label. */
+    emptyPlotCaption: 'Вільна',
+    lockedPlotCaption: 'Зарості',
     build: 'Будувати',
     unlock: 'Розчистити',
     workers: 'Працівники',

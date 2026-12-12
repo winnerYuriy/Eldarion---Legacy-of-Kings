@@ -45,6 +45,7 @@ export function BuildingWindow({
   return (
     <Window
       name="building"
+      initialFocus="dialog"
       title={`${name} · ${t.level} ${levelName(building.level)}`}
       onClose={onClose}
       footer={

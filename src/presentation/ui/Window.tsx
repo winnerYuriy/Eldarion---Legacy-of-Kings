@@ -14,13 +14,18 @@ interface WindowProps {
   name: string;
   /** false — вікно закривається лише кнопками всередині (вибір у події, фінал місії). */
   closable?: boolean;
+  /**
+   * Куди ставити фокус на початку: на першу кнопку чи на саме вікно. «dialog» — коли вікно
+   * відкривають клавішею Enter, а перша кнопка щось витрачає: повторний Enter її не натисне.
+   */
+  initialFocus?: 'first' | 'dialog';
 }
 
 /**
  * Модальне вікно гри: закривається клавішею Esc, кнопкою ✕ або кліком поза вікном;
  * тримає фокус усередині й повертає його туди, звідки вікно відкрили.
  */
-export function Window({ title, onClose, children, footer, size = 'medium', name, closable = true }: WindowProps) {
+export function Window({ title, onClose, children, footer, size = 'medium', name, closable = true, initialFocus = 'first' }: WindowProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -28,8 +33,10 @@ export function Window({ title, onClose, children, footer, size = 'medium', name
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const dialog = dialogRef.current;
     const first = dialog?.querySelector<HTMLElement>(`.window__body ${FOCUSABLE}, .window__footer ${FOCUSABLE}`);
-    (first ?? dialog)?.focus();
+    (initialFocus === 'dialog' ? dialog : (first ?? dialog))?.focus();
     return () => previouslyFocused?.focus();
+    // Лише під час відкриття вікна.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Кнопка, на якій був фокус, могла стати вимкненою після дії (наприклад, «Покращити»):
@@ -37,7 +44,9 @@ export function Window({ title, onClose, children, footer, size = 'medium', name
   // працювати. Повертаємо його у вікно.
   useEffect(() => {
     const active = document.activeElement;
-    if (active === document.body || (active instanceof HTMLButtonElement && active.disabled)) dialogRef.current?.focus();
+    if (active === document.body || (active instanceof HTMLButtonElement && active.disabled && dialogRef.current?.contains(active))) {
+      dialogRef.current?.focus();
+    }
   });
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -51,7 +60,7 @@ export function Window({ title, onClose, children, footer, size = 'medium', name
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
     if (!first || !last) return;
-    if (event.shiftKey && document.activeElement === first) {
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
       event.preventDefault();
       last.focus();
     } else if (!event.shiftKey && document.activeElement === last) {

@@ -42,7 +42,7 @@ function Plot({ slot, position, onOpen }: { slot: SlotView; position: PlotPositi
   const art = settlementArtUrl(artKey(slot));
   const building = slot.building;
   const icon = slot.state === 'locked' ? '🌿' : building ? buildingIcon(building.definitionId) : '🌱';
-  const title = slot.state === 'locked' ? t.lockedSlot : building ? buildingName(building.definitionId) : t.emptySlot;
+  const title = slot.state === 'locked' ? t.lockedPlotCaption : building ? buildingName(building.definitionId) : t.emptyPlotCaption;
 
   return (
     <button
@@ -64,9 +64,10 @@ function Plot({ slot, position, onOpen }: { slot: SlotView; position: PlotPositi
       )}
       <span className="plot__caption" aria-hidden="true">
         {title}
-        {building && building.maxWorkers > 0 && (
+        {building && (
           <span className="plot__workers">
-            👷 {building.workers}/{building.maxWorkers}
+            {levelName(building.level)}
+            {building.maxWorkers > 0 && ` · 👷 ${building.workers}/${building.maxWorkers}`}
           </span>
         )}
       </span>

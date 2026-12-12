@@ -68,6 +68,7 @@ test.describe('екран поселення (Етап 3)', () => {
     await expect(plotWindow(page, /Ферма/)).toContainText('Рівень II');
     await expect(slot(page, 'slot-2')).toHaveAttribute('data-level', '2');
     await expect(slot(page, 'slot-2')).toContainText('/15');
+    await expect(slot(page, 'slot-2').locator('.plot__caption')).toContainText('II');
     await page.keyboard.press('Escape');
     await openPlot(page, 'slot-3');
     await expect(plotWindow(page, /Лісопилка/)).toContainText('Цього ходу вже будували');
@@ -173,6 +174,85 @@ test.describe('екран поселення (Етап 3)', () => {
     const market = dialog.getByRole('button', { name: 'Будувати: Ринок' });
     await market.scrollIntoViewIfNeeded();
     await expect(market).toBeInViewport();
+  });
+
+  test('на телефоні бічні панелі вміщуються, вбік гортається лише село', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await startCampaign(page);
+    const widths = await page.evaluate(() => {
+      const size = (selector: string) => {
+        const element = document.querySelector(selector)!;
+        return { scroll: element.scrollWidth, client: element.clientWidth };
+      };
+      return {
+        layout: size('.settlement-layout'),
+        village: size('.village-scroll'),
+        panelsRight: document.querySelector('.side-panels')!.getBoundingClientRect().right,
+      };
+    });
+    expect(widths.layout.scroll).toBeLessThanOrEqual(widths.layout.client);
+    expect(widths.panelsRight).toBeLessThanOrEqual(390);
+    expect(widths.village.scroll).toBeGreaterThan(widths.village.client);
+  });
+
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 720 }]) {
+    test(`16 ділянок із підписами не накривають одна одну (${viewport.width} px)`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await startCampaign(page);
+      await endTurn(page);
+      // Найгірший випадок: усі 16 ділянок забудовано будівлею з найдовшою назвою.
+      await reloadWithAutosave(page, (state) => {
+        const fort = (state as { settlements: Record<string, unknown>[] }).settlements[0]!;
+        const ids = Array.from({ length: 16 }, (_, i) => i + 1);
+        fort.tier = 4;
+        fort.slots = ids.map((i) => ({ id: 'slot-' + i, index: i, unlocked: true, buildingId: 'b-' + i }));
+        fort.buildings = ids.map((i) => ({
+          id: 'b-' + i, definitionId: 'iron_mine', slotId: 'slot-' + i, status: 'active', turnsRemaining: 0, level: 3,
+        }));
+        const population = fort.population as { assigned: Record<string, number>; unemployed: number; civilians: number };
+        population.assigned = {};
+        population.unemployed = population.civilians;
+      });
+      await page.getByRole('tab', { name: /Поселення/ }).click();
+      await expect(page.locator('.plot')).toHaveCount(16);
+      const overlaps = await page.evaluate(() => {
+        const village = document.querySelector('.village')!.getBoundingClientRect();
+        const parts = [...document.querySelectorAll('.plot')].flatMap((plot) =>
+          ['.plot__sign', '.plot__caption'].map((selector) => ({
+            slot: plot.getAttribute('data-slot'),
+            rect: plot.querySelector(selector)!.getBoundingClientRect(),
+          })),
+        );
+        const found: string[] = [];
+        for (const a of parts) {
+          if (a.rect.left < village.left || a.rect.right > village.right || a.rect.top < village.top || a.rect.bottom > village.bottom) {
+            found.push(`${a.slot} за краєм`);
+          }
+          for (const b of parts) {
+            if (a.slot! >= b.slot!) continue;
+            const x = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
+            const y = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
+            if (x > 0 && y > 0) found.push(`${a.slot}–${b.slot}`);
+          }
+        }
+        return found;
+      });
+      expect(overlaps).toEqual([]);
+    });
+  }
+
+  test('подвійний Enter на ділянці нічого не знімає й не витрачає', async ({ page }) => {
+    await startCampaign(page);
+    for (const [id, name] of [['slot-2', /Ферма/], ['slot-6', /Розчистити ділянку/], ['slot-5', /Будівництво/]] as const) {
+      await slot(page, id).focus();
+      await page.keyboard.press('Enter');
+      await expect(plotWindow(page, name)).toBeVisible();
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Escape');
+      await expect(plotWindow(page, name)).toBeHidden();
+    }
+    await expect(slot(page, 'slot-2')).toContainText('10/10');
+    await expect(resource(page, 'gold')).toHaveText('500');
   });
 
   test('«Нова гра» починає кампанію заново', async ({ page }) => {
