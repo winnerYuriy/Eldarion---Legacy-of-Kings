@@ -39,8 +39,7 @@ export function BuildingWindow({
 }: BuildingWindowProps) {
   const name = buildingName(building.definitionId);
   const upgrade = building.upgrade;
-  const noUpgradeText =
-    building.level >= 3 ? t.noUpgrade : building.definitionId === 'town_hall' ? strings.errors.BUILDING_NOT_UPGRADEABLE : t.upgradeLater;
+  const noUpgradeText = building.level >= 3 ? t.noUpgrade : strings.errors.BUILDING_NOT_UPGRADEABLE;
 
   return (
     <Window
@@ -105,7 +104,8 @@ export function BuildingWindow({
             <ul className="building-window__effects">
               {upgrade.effects.map((effect) => (
                 <li key={effect.kind}>
-                  {t.upgradeEffects[effect.kind]}: {effect.from} → {effect.to}
+                  {t.upgradeEffects[effect.kind]}
+                  {effect.kind !== 'elite' && `: ${effect.from} → ${effect.to}`}
                 </li>
               ))}
             </ul>

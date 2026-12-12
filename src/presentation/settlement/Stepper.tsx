@@ -10,7 +10,7 @@ interface StepperProps {
   onChange: (value: number) => void;
 }
 
-/** Вибір кількості кнопками − і + та полем вводу в межах [min, max]. */
+/** Вибір кількості кнопками −, + і «макс.» та полем вводу в межах [min, max]. */
 export function Stepper({ value, min, max, label, onChange }: StepperProps) {
   const disabled = max < min;
   const clamp = (n: number) => Math.min(Math.max(Number.isFinite(n) ? Math.round(n) : min, min), Math.max(max, min));
@@ -43,6 +43,15 @@ export function Stepper({ value, min, max, label, onChange }: StepperProps) {
         onClick={() => onChange(clamp(value + 1))}
       >
         +
+      </button>
+      <button
+        type="button"
+        className="stepper__max"
+        aria-label={`${t.max}: ${label}`}
+        disabled={disabled || value >= max}
+        onClick={() => onChange(max)}
+      >
+        {t.maxShort}
       </button>
     </span>
   );

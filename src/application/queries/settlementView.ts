@@ -1,10 +1,19 @@
 import { craftingWorkers, equipmentOrderTurns, orderEtas, ordersOf } from '../../domain/army/equipmentProduction';
 import { garrisonOf, heroArmyIn } from '../../domain/army/garrison';
-import { pendingRecruits, recruitmentAccessErrors, recruitmentOrders } from '../../domain/army/recruitment';
+import {
+  maxRecruitCount,
+  pendingRecruits,
+  recruitableUnits,
+  recruiterOf,
+  recruitLimitAt,
+  recruitmentAccessErrors,
+  recruitmentOrders,
+} from '../../domain/army/recruitment';
+import { stackUpgradeCost, stackUpgradeErrors } from '../../domain/army/unitUpgrade';
 import { stackCountAfterMerge } from '../../domain/army/stacks';
 import type { UnitStack } from '../../domain/army/unitStack';
 import { armyFoodDemand, armyGoldUpkeep } from '../../domain/army/upkeep';
-import { findBuildingDefinition, type GameConfig } from '../../domain/config/gameConfig';
+import { findBuildingDefinition, findUnitDefinition, findUnitUpgrade, type GameConfig } from '../../domain/config/gameConfig';
 import {
   buildingAvailabilityErrors,
   demolishRefund,
@@ -22,10 +31,10 @@ import {
 import { findHero, findSettlement, type GameState } from '../../domain/game/gameState';
 import { assignedTo } from '../../domain/population/population';
 import { housingCapacity, storageCapacity } from '../../domain/settlement/capacity';
-import { activeBuildings, type BuildingInstance, type Settlement } from '../../domain/settlement/settlement';
+import type { BuildingInstance, Settlement } from '../../domain/settlement/settlement';
 import type { BuildingDefinition } from '../../domain/construction/buildingDefinition';
 import { marketLimit, maxWorkersAt, storageBonusAt, upgradeBuildingErrors, upgradeCost } from '../../domain/construction/buildingLevels';
-import type { DomainErrorCode } from '../../domain/shared/errors';
+import type { DomainError, DomainErrorCode } from '../../domain/shared/errors';
 import type { Id, Tier } from '../../domain/shared/schema';
 import { economyContextFor } from '../turn/economyPhase';
 
@@ -42,7 +51,8 @@ export interface ResourceView {
 
 /** Що змінить покращення будівлі (I-28, §7.2). */
 export interface UpgradeEffectView {
-  readonly kind: 'workers' | 'storage' | 'market';
+  /** 'elite' — казарма починає наймати покращених воїнів (from/to не мають значення). */
+  readonly kind: 'workers' | 'storage' | 'market' | 'elite' | 'recruits';
   readonly from: number;
   readonly to: number;
 }
@@ -141,6 +151,29 @@ export interface RecruitOptionView {
   readonly missingBuildings: readonly Id[];
 }
 
+/** Характеристики бійця, що змінює покращення. */
+export interface UnitStatsView {
+  readonly hp: number;
+  readonly attack: number;
+  readonly armor: number;
+  readonly range: number;
+}
+
+/** Загін у фортеці, який казарма II+ може покращити (I-28). */
+export interface StackUpgradeView {
+  readonly stackId: Id;
+  readonly army: 'garrison' | 'hero';
+  readonly unitTypeId: Id;
+  readonly targetUnitTypeId: Id;
+  readonly count: number;
+  readonly from: UnitStatsView;
+  readonly to: UnitStatsView;
+  readonly cost: ResourceBundle;
+  readonly available: boolean;
+  readonly blockedBy: readonly DomainErrorCode[];
+  readonly missingBuildings: readonly Id[];
+}
+
 export interface RecipeView {
   readonly equipmentId: Id;
   /** Витрати на один предмет. */
@@ -195,6 +228,9 @@ export interface ArmyView {
   /** Утримання всіх армій гравця за хід. */
   readonly upkeep: { readonly food: number; readonly gold: number };
   readonly recruitOptions: readonly RecruitOptionView[];
+  /** Казарма рівня II+ уже може покращувати загони. */
+  readonly upgradesStacks: boolean;
+  readonly stackUpgrades: readonly StackUpgradeView[];
   readonly workshops: readonly WorkshopView[];
 }
 
@@ -273,6 +309,10 @@ function buildingUpgradeView(
     const limitAt = (level: number) => Math.floor(config.market.limitPerResourcePerTurn * (config.buildingLevels.marketLimitFactor[level - 1] ?? 1));
     add('market', limitAt(building.level), limitAt(targetLevel));
   }
+  if (definition.recruitment) {
+    if (targetLevel === config.army.upgradedUnitsLevel) effects.push({ kind: 'elite', from: 0, to: 1 });
+    add('recruits', recruitLimitAt(building.level, config), recruitLimitAt(targetLevel, config));
+  }
   return { targetLevel, cost, missing, available: blockedBy.length === 0, blockedBy, effects };
 }
 
@@ -336,19 +376,56 @@ function affordableTimes(stock: Settlement['resources'], cost: ResourceBundle): 
 
 const stackView = ({ id, unitTypeId, count, morale }: UnitStack): StackView => ({ id, unitTypeId, count, morale });
 
+/** Будівлі, яких бракує за помилками доступу. */
+function missingBuildingsOf(errors: readonly DomainError[]): Id[] {
+  return errors.flatMap((e) =>
+    e.code === 'RECRUITMENT_BUILDING_REQUIRED' && typeof e.details?.buildingId === 'string' ? [e.details.buildingId] : [],
+  );
+}
+
+const statsOf = ({ hp, attack, armor, range }: UnitStatsView): UnitStatsView => ({ hp, attack, armor, range });
+
+function stackUpgrades(settlement: Settlement, garrison: readonly UnitStack[], hero: readonly UnitStack[], config: GameConfig): StackUpgradeView[] {
+  const viewOf = (army: StackUpgradeView['army']) => (stack: UnitStack): StackUpgradeView[] => {
+    const unit = findUnitDefinition(config, stack.unitTypeId);
+    const target = unit && findUnitUpgrade(config, unit.id);
+    if (!unit || !target || (recruiterOf(settlement, unit)?.level ?? 1) < config.army.upgradedUnitsLevel) return [];
+    const errors = stackUpgradeErrors(settlement, garrison, stack, target, config);
+    const price = stackUpgradeCost(unit, target, stack.count);
+    const cost = price.ok ? price.value : {};
+    const blockedBy = errors.map((e) => e.code);
+    if (!canAfford(settlement.resources, cost)) blockedBy.push('INSUFFICIENT_RESOURCES');
+    return [
+      {
+        stackId: stack.id,
+        army,
+        unitTypeId: unit.id,
+        targetUnitTypeId: target.id,
+        count: stack.count,
+        from: statsOf(unit),
+        to: statsOf(target),
+        cost,
+        available: blockedBy.length === 0,
+        blockedBy,
+        missingBuildings: missingBuildingsOf(errors),
+      },
+    ];
+  };
+  return [...hero.flatMap(viewOf('hero')), ...garrison.flatMap(viewOf('garrison'))];
+}
+
 function recruitOptions(settlement: Settlement, garrison: readonly UnitStack[], config: GameConfig): RecruitOptionView[] {
   const rules = config.army;
   const pending = pendingRecruits(settlement);
   const fits = (unitTypeId: Id, count: number) =>
     stackCountAfterMerge(garrison, [...pending, { unitTypeId, count }], rules.maxStackSize) <= rules.maxStacksPerArmy;
 
-  return config.units.map((unit) => {
-    const access = recruitmentAccessErrors(settlement, unit);
+  const limit = maxRecruitCount(settlement, config);
+
+  return recruitableUnits(settlement, config).map((unit) => {
+    const access = recruitmentAccessErrors(settlement, unit, config);
     const blockedBy: DomainErrorCode[] = access.map((e) => e.code);
-    const missingBuildings = access.flatMap((e) =>
-      e.code === 'RECRUITMENT_BUILDING_REQUIRED' && typeof e.details?.buildingId === 'string' ? [e.details.buildingId] : [],
-    );
-    const barracks = activeBuildings(settlement).find((b) => b.definitionId === unit.recruitedAt);
+    const barracks = recruiterOf(settlement, unit);
     if (barracks && ordersOf(settlement, barracks.id).length >= rules.maxOrdersPerBuilding) blockedBy.push('QUEUE_FULL');
     const equipmentStock = unit.equipmentId === null ? Infinity : (settlement.equipment[unit.equipmentId] ?? 0);
     const affordable = affordableTimes(settlement.resources, unit.recruitCost);
@@ -357,7 +434,7 @@ function recruitOptions(settlement: Settlement, garrison: readonly UnitStack[], 
     if (affordable < rules.minRecruitCount) blockedBy.push('INSUFFICIENT_RESOURCES');
     if (!fits(unit.id, rules.minRecruitCount)) blockedBy.push('ARMY_STACK_LIMIT');
 
-    let maxCount = Math.min(rules.maxStackSize, settlement.population.unemployed, equipmentStock, affordable);
+    let maxCount = Math.min(limit, settlement.population.unemployed, equipmentStock, affordable);
     // Ліміт загонів: найбільше замовлення, що ще вміщується в гарнізон.
     while (maxCount >= rules.minRecruitCount && !fits(unit.id, maxCount)) maxCount -= 1;
     const available = blockedBy.length === 0 && maxCount >= rules.minRecruitCount;
@@ -375,7 +452,7 @@ function recruitOptions(settlement: Settlement, garrison: readonly UnitStack[], 
       maxCount: available ? maxCount : 0,
       available,
       blockedBy,
-      missingBuildings,
+      missingBuildings: missingBuildingsOf(access),
     };
   });
 }
@@ -445,6 +522,8 @@ function armyView(state: GameState, settlement: Settlement, config: GameConfig):
     })),
     upkeep: { food: food.ok ? food.value : 0, gold: armyGoldUpkeep(armyStacks, config) },
     recruitOptions: recruitOptions(settlement, garrison, config),
+    upgradesStacks: config.units.some((unit) => (recruiterOf(settlement, unit)?.level ?? 1) >= rules.upgradedUnitsLevel),
+    stackUpgrades: stackUpgrades(settlement, garrison, heroInFort?.unitStacks ?? [], config),
     workshops: workshopViews(settlement, config, etas),
   };
 }

@@ -24,6 +24,27 @@ function variantsOf(id: MapSpriteId, image: HTMLImageElement): DrawableImage[] {
   return out;
 }
 
+/** Прозорість зображень: по одному байту на піксель, рахується один раз. */
+const masks = new WeakMap<DrawableImage, Uint8ClampedArray | null>();
+
+/** Чи непрозорий спрайт у точці (u, v) від 0 до 1 — щоб клік бачив картинку, а не її прямокутник. */
+export function spriteOpaqueAt(image: DrawableImage, u: number, v: number): boolean {
+  let data = masks.get(image);
+  if (data === undefined) {
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx?.drawImage(image, 0, 0);
+    data = ctx?.getImageData(0, 0, canvas.width, canvas.height).data ?? null;
+    masks.set(image, data);
+  }
+  if (!data) return true;
+  const x = Math.min(image.width - 1, Math.floor(u * image.width));
+  const y = Math.min(image.height - 1, Math.floor(v * image.height));
+  return (data[(y * image.width + x) * 4 + 3] ?? 0) > 60;
+}
+
 let cache: Map<MapSpriteId, readonly DrawableImage[]> | null = null;
 let pending: Promise<SpriteSheet> | null = null;
 

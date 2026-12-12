@@ -248,6 +248,20 @@ test.describe('замок на карті: вибір і вхід', () => {
     await expect(page.locator('[data-slot=slot-1]')).toHaveAccessibleName('Ділянка 1: Ратуша, рівень I');
   });
 
+  test('великий замок натискається по всій картинці, а герой перед ним — окремо', async ({ page }) => {
+    await startCampaign(page);
+    // Вежі на три клітини вище за клітину замку.
+    await clickCell(page, 6, 15);
+    await expect(canvas(page)).toHaveAttribute('data-selected', 'fort_ashford');
+    await page.keyboard.press('Escape');
+    await walkTo(page, 9, 18);
+    await walkTo(page, 7, 19);
+    await clickCell(page, 7, 19);
+    await expect(canvas(page)).toHaveAttribute('data-hero-selected', 'true');
+    await clickCell(page, 6, 15);
+    await expect(canvas(page)).toHaveAttribute('data-hero', '6,18', { timeout: 10_000 });
+  });
+
   test('клік деінде знімає вибір; герой поза замком повертається кнопкою «Вести героя сюди»', async ({ page }) => {
     await startCampaign(page);
     await walkTo(page, 9, 18);

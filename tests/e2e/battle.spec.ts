@@ -81,6 +81,21 @@ test.describe('покрокові битви (Етап 6)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('вихід у меню посеред битви: «Повернутися у гру» відкриває ту саму битву', async ({ page }) => {
+    await campaignNextToCamp(page, [{ unitTypeId: 'spearman', count: 20 }]);
+    await clickCell(page, 22, 6);
+    await clickCell(page, 22, 6);
+    await expect(battle(page)).toBeVisible();
+    await battle(page).getByRole('button', { name: /Завершити дію/ }).click();
+    const tokens = () => battle(page).locator('[data-stack]').evaluateAll((all) => all.map((x) => `${x.getAttribute('data-stack')}:${x.parentElement?.getAttribute('aria-label')}`));
+    const before = await tokens();
+    expect(before.length).toBeGreaterThan(1);
+    await page.getByRole('button', { name: 'Головне меню' }).click();
+    await menuItem(page, 'Повернутися у гру').click();
+    await expect(battle(page)).toBeVisible();
+    expect(await tokens()).toEqual(before);
+  });
+
   test('атака табору з карти: бойова карта, почергові дії, перемога й результат на карті', async ({ page }) => {
     await campaignNextToCamp(page, [
       { unitTypeId: 'spearman', count: 20 },

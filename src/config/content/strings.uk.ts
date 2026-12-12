@@ -44,6 +44,7 @@ export const strings = {
   menu: {
     ariaLabel: 'Головне меню',
     items: {
+      resume: 'Повернутися у гру',
       newGame: 'Нова гра',
       continue: 'Продовжити',
       settings: 'Налаштування',
@@ -359,6 +360,12 @@ export const strings = {
     swordsman: 'Мечники',
     crossbowman: 'Арбалетники',
     shieldbearer: 'Щитоносці',
+    militia_2: 'Дружинники',
+    spearman_2: 'Важкі списоносці',
+    archer_2: 'Стрільці',
+    swordsman_2: 'Мечники-ветерани',
+    crossbowman_2: 'Важкі арбалетники',
+    shieldbearer_2: 'Вартові щита',
   } as Record<string, string>,
 
   equipment: {
@@ -391,6 +398,10 @@ export const strings = {
     recruitHint:
       'Бійців наймають з вільних мешканців. Найм стає в чергу казарми разом зі списами й луками; бійці прийдуть у гарнізон, коли настане їхня черга.',
     requires: 'Потрібно',
+    stackUpgradesTitle: 'Покращити загони',
+    stackUpgradesHint: 'Загони у фортеці можна перевчити одразу. Чисельність і бойовий дух лишаються, нового спорядження не треба.',
+    stackUpgradesEmpty: 'Усі загони у фортеці вже покращено.',
+    upgradeStack: 'Покращити',
     recipesTitle: 'Спорядження',
     ordersTitle: 'Черга замовлень',
     ordersEmpty: 'Замовлень немає',
@@ -403,6 +414,8 @@ export const strings = {
     count: 'Кількість',
     less: 'Менше',
     more: 'Більше',
+    max: 'Максимум',
+    maxShort: 'макс.',
     workers: 'Працюють',
     craftingNote:
       'Тривалість: час рецепта × (кількість ÷ працівники), з округленням угору. Щоходу перераховується з нинішньою кількістю працівників.',
@@ -446,10 +459,9 @@ export const strings = {
     upgradeBuilding: 'Покращити',
     upgradeSection: 'Покращення',
     noUpgrade: 'Найвищий рівень.',
-    upgradeLater: 'Покращення цієї будівлі з’явиться згодом.',
     unlockTitle: 'Розчистити ділянку',
     unlockNote: 'Місце розчищають одразу — це будівельна дія ходу.',
-    upgradeEffects: { workers: 'Робочих місць', storage: 'Склад', market: 'Ліміт ринку' },
+    upgradeEffects: { workers: 'Робочих місць', storage: 'Склад', market: 'Ліміт ринку', elite: 'Наймає покращених воїнів замість звичайних і перевчає наявні загони', recruits: 'Бійців в одному замовленні' },
     demolishOrdersNote:
       'Їх буде скасовано, витрачене не повернеться. Мешканці з найму повернуться у вільні, якщо вистачить житла.',
     buildTitle: 'Будівництво',
@@ -600,8 +612,11 @@ export const strings = {
     ARMY_STATIONARY: 'Ця армія не рухається',
     EQUIPMENT_NOT_PRODUCED_HERE: 'Ця будівля такого не виготовляє',
     NO_CRAFTING_WORKERS: 'У кузні немає працівників',
-    INVALID_RECRUIT_COUNT: 'Загін — від 5 до 20 бійців',
+    INVALID_RECRUIT_COUNT: 'Замовлення — від 5 до 20 бійців, у казармі III — до 40',
     RECRUITMENT_BUILDING_REQUIRED: 'Потрібна казарма',
+    BUILDING_LEVEL_TOO_LOW: 'Потрібна казарма рівня II',
+    UNIT_REPLACED_BY_UPGRADE: 'Казарма рівня II наймає вже покращених воїнів',
+    UNIT_HAS_NO_UPGRADE: 'Цей загін уже покращено',
     NOT_ENOUGH_EQUIPMENT: 'Не вистачає спорядження',
     ARMY_STACK_LIMIT: 'В армії вже найбільше загонів',
     STACK_NOT_FOUND: 'Загін не знайдено',

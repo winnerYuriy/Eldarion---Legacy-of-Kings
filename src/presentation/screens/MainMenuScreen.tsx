@@ -7,7 +7,8 @@ import { ExitWindow } from '../windows/ExitWindow';
 import { ExtrasWindow } from '../windows/ExtrasWindow';
 import { NewGameWindow } from '../windows/NewGameWindow';
 import { SettingsWindow } from '../windows/SettingsWindow';
-import { MENU_HOTSPOTS, hotspotStyle } from './mainMenuLayout';
+import { useCurrentGameSession } from '../state/gameSessionStore';
+import { hotspotStyle, menuHotspots } from './mainMenuLayout';
 
 const WINDOWS: Record<MenuWindow, () => React.JSX.Element> = {
   newGame: NewGameWindow,
@@ -22,10 +23,14 @@ const showHotspots = new URLSearchParams(window.location.search).has('hotspots')
 export function MainMenuScreen() {
   const openWindow = useUiStore((state) => state.openWindow);
   const showWindow = useUiStore((state) => state.showWindow);
+  const returnToGame = useUiStore((state) => state.returnToGame);
+  // Після перемоги чи поразки повертатися нікуди.
+  const session = useCurrentGameSession();
+  const hotspots = menuHotspots(session?.getSnapshot().state.campaign.result === 'inProgress');
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const focusItem = (index: number) => {
-    const count = MENU_HOTSPOTS.length;
+    const count = itemRefs.current.length;
     itemRefs.current[(index + count) % count]?.focus();
   };
 
@@ -68,20 +73,20 @@ export function MainMenuScreen() {
         <img className="menu-stage__art" src={IMAGES.mainMenu} alt={strings.game.title} draggable={false} />
         <h1 className="visually-hidden">{strings.game.title}</h1>
         <nav className="menu-stage__nav" aria-label={strings.menu.ariaLabel} onKeyDown={onMenuKeyDown}>
-          {MENU_HOTSPOTS.map((spot, index) => (
+          {hotspots.map((spot, index) => (
             <button
               key={spot.id}
               ref={(element) => {
                 itemRefs.current[index] = element;
               }}
               type="button"
-              className="menu-hotspot"
+              className={spot.id === 'resume' ? 'menu-hotspot menu-hotspot--resume' : 'menu-hotspot'}
               style={hotspotStyle(spot)}
               aria-label={strings.menu.items[spot.id]}
               data-menu-item={spot.id}
-              aria-haspopup="dialog"
-              aria-expanded={openWindow === spot.id}
-              onClick={() => showWindow(spot.id)}
+              aria-haspopup={spot.id === 'resume' ? undefined : 'dialog'}
+              aria-expanded={spot.id === 'resume' ? undefined : openWindow === spot.id}
+              onClick={() => (spot.id === 'resume' ? returnToGame() : showWindow(spot.id))}
             >
               {strings.menu.items[spot.id]}
             </button>

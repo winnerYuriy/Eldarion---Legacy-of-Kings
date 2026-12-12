@@ -406,6 +406,12 @@ label {
   opacity: 1;
 }
 
+/* «Повернутися у гру» — головна дія, поки гра не закінчена. */
+.menu-hotspot--resume {
+  border-color: var(--c-gold);
+  color: var(--c-gold-bright);
+}
+
 /* Ефект натискання: кнопка «втискається» — зсув униз, внутрішня тінь, темніший фон. */
 .menu-hotspot:active {
   transform: translateY(0.18cqw) scale(0.985);
@@ -1584,6 +1590,20 @@ kbd {
   gap: 0.25rem;
 }
 
+.stepper__max {
+  padding: 0.15rem 0.3rem;
+  border: 0;
+  background: none;
+  color: var(--c-gold);
+  font-size: 0.75rem;
+  cursor: var(--cursor-pointer);
+}
+
+.stepper__max:disabled {
+  opacity: 0.4;
+  cursor: var(--cursor-blocked);
+}
+
 .stepper__input {
   width: 3.2rem;
   padding: 0.2rem 0.3rem;
@@ -1843,6 +1863,35 @@ kbd {
   display: inline-grid;
   place-items: center;
 }
+
+/* Покращений воїн без власного зображення: базова фігура із зіркою. */
+.unit-art--starred {
+  position: relative;
+  display: inline-block;
+}
+
+.unit-art--starred > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom;
+}
+
+.unit-art__star {
+  position: absolute;
+  top: 0;
+  right: 0;
+  color: var(--c-gold-bright);
+  font-size: 0.85rem;
+  line-height: 1;
+  text-shadow: 0 0 2px #000, 0 0 3px #000;
+}
+
+/* На полі бою й у картці загону ширину задає сама фігура. */
+.battle-token__art.unit-art--starred { position: absolute; }
+.battle-token__art.unit-art--starred > img,
+.battle-unit__art.unit-art--starred > img { width: auto; max-width: none; }
 
 .unit-avatar {
   flex: none;

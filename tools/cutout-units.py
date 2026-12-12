@@ -15,8 +15,8 @@ from scipy import ndimage
 MAX_HEIGHT = 384
 BG_DISTANCE = 30  # наскільки піксель може відрізнятися від тла
 SHADOW_CHROMA = 16  # тінь — сіра, без кольору
-SHADOW_ZONE = 0.8  # тінь шукаємо лише в нижній частині кадру
-INNER_MIN_AREA = 900  # менші світлі плями всередині фігури — це відблиски, а не тло
+SHADOW_ZONE = 0.77  # тінь шукаємо лише в нижній частині кадру
+INNER_MIN_AREA = 250  # менші світлі плями всередині фігури — це відблиски, а не тло
 
 
 def cutout(src: Path) -> Image.Image:
@@ -31,7 +31,9 @@ def cutout(src: Path) -> Image.Image:
 
     # Тло — схоже на колір рамки; тінь — сіра пляма в нижній частині, темніша за тло.
     candidate = distance < BG_DISTANCE
-    shadow = (rows > h * SHADOW_ZONE) & (chroma < SHADOW_CHROMA) & (rgb.mean(axis=2) > 55)
+    # На теплому (бежевому) тлі й тінь тепла, тож межу кольору рахуємо від тла.
+    shadow_chroma = max(SHADOW_CHROMA, int(bg.max() - bg.min()) + 10)
+    shadow = (rows > h * SHADOW_ZONE) & (chroma < shadow_chroma) & (rgb.mean(axis=2) > 55)
     labels, _ = ndimage.label(candidate | shadow)
     edge_labels = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
     background = np.isin(labels, edge_labels[edge_labels > 0])
@@ -43,6 +45,10 @@ def cutout(src: Path) -> Image.Image:
 
     # Фігура — найбільша зв'язна частина; дрібні клапті (підписи, сміття) відкидаємо.
     figure = ~background
+    # Світлі залишки тіні між ногами, не з'єднані з краєм кадру.
+    feet = rows > h * SHADOW_ZONE
+    light = feet & (chroma < shadow_chroma) & (rgb.mean(axis=2) > 120)
+    figure &= ~ndimage.binary_dilation(light, iterations=2) | (chroma > 40)
     parts, count = ndimage.label(figure)
     if count > 1:
         sizes = ndimage.sum(figure, parts, range(1, count + 1))

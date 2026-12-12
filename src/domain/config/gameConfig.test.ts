@@ -20,6 +20,7 @@ describe('validateGameConfig — конфігурація MVP', () => {
     ]);
     expect(config.units.map((u) => u.id)).toEqual([
       'militia', 'spearman', 'archer', 'swordsman', 'crossbowman', 'shieldbearer',
+      'militia_2', 'spearman_2', 'archer_2', 'swordsman_2', 'crossbowman_2', 'shieldbearer_2',
     ]);
     expect(findBuildingDefinition(config, 'iron_mine')?.output).toEqual({
       resource: 'iron',

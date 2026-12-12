@@ -19,11 +19,10 @@ import { MapPanel } from '../map/MapPanel';
 import { errorMessage } from '../settlement/format';
 import { SettlementPanel } from '../settlement/SettlementPanel';
 import { useGameSnapshot } from '../state/gameSessionStore';
-import { useUiStore } from '../state/uiStore';
+import { useUiStore, type CampaignTab } from '../state/uiStore';
 import { ResourceIcon } from '../ui/ResourceIcon';
 
 const TOAST_MS = 3500;
-type CampaignTab = 'map' | 'settlement';
 
 /**
  * Екран кампанії: спільна шапка (ресурси, хід, «Завершити хід») і вкладки
@@ -41,10 +40,12 @@ export function CampaignScreen({ session }: { session: GameSession }) {
   const campaignOver = campaignView.result !== 'inProgress';
   // Найдешевші шляхи героя рахуються раз на знімок стану.
   const planRoute = useMemo(() => createHeroRoutePlanner(state, session.config), [state, session.config]);
-  const [routeTarget, setRouteTarget] = useState<GridPosition | null>(null);
+  // Вигляд кампанії переживає вихід у меню (кнопка «Повернутися у гру»).
+  const { tab, routeTarget, mapCamera } = useUiStore((state) => state.campaignLook);
+  const setLook = useUiStore((state) => state.setCampaignLook);
+  const setTab = (next: CampaignTab) => setLook({ tab: next });
   const [walking, setWalking] = useState(false);
 
-  const [tab, setTab] = useState<CampaignTab>('map');
   const [eventResponse, setEventResponse] = useState<{ title: string; lines: readonly Line[] } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -184,7 +185,9 @@ export function CampaignScreen({ session }: { session: GameSession }) {
           lastReport={lastReport}
           planRoute={planRoute}
           routeTarget={routeTarget}
-          onRouteTargetChange={setRouteTarget}
+          onRouteTargetChange={(target) => setLook({ routeTarget: target })}
+          savedCamera={mapCamera}
+          onLeave={(camera) => setLook({ mapCamera: camera })}
           walking={walking}
           onWalkingChange={setWalking}
           onMove={moveHero}

@@ -3,7 +3,8 @@ import { strings } from '../../config/content/strings.uk';
 import type { RoutePlanView, WorldView } from '../../application/queries/worldView';
 import type { TurnReport } from '../../application/turn/endTurn';
 import type { GridPosition } from '../../domain/shared/schema';
-import { loadMapSprites, type SpriteSheet } from '../canvas/sprites';
+import { castleAtPoint, castlesOf } from '../canvas/castles';
+import { loadMapSprites, spriteOpaqueAt, type SpriteSheet } from '../canvas/sprites';
 import { createFogPainter, type FogPainter } from '../canvas/fog';
 import { paintTerrain } from '../canvas/terrainPainter';
 import {
@@ -61,6 +62,10 @@ interface MapPanelProps {
   /** Ціль прокладеного маршруту (зберігається між вкладками й ходами). */
   routeTarget: GridPosition | null;
   onRouteTargetChange: (target: GridPosition | null) => void;
+  /** Місце огляду, з якого гравець пішов із карти; null — огляд на героєві. */
+  savedCamera: { readonly x: number; readonly y: number } | null;
+  /** Карту закривають: місце огляду, якщо гравець сам його зсунув. */
+  onLeave: (camera: { readonly x: number; readonly y: number } | null) => void;
   walking: boolean;
   onWalkingChange: (walking: boolean) => void;
   /** Команда руху на клітину, досяжну цього ходу; false — домен відмовив. */
@@ -85,6 +90,8 @@ export function MapPanel({
   planRoute,
   routeTarget,
   onRouteTargetChange,
+  savedCamera,
+  onLeave,
   walking,
   onWalkingChange,
   onMove,
@@ -95,7 +102,7 @@ export function MapPanel({
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [T] = useState(() => tileSizeFor(window.innerWidth));
-  const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, viewW: 0, viewH: 0 });
+  const [camera, setCamera] = useState<Camera>({ x: savedCamera?.x ?? 0, y: savedCamera?.y ?? 0, viewW: 0, viewH: 0 });
   const [sprites, setSprites] = useState<SpriteSheet | null>(null);
   const [terrain, setTerrain] = useState<{ canvas: HTMLCanvasElement; pixelRatio: number } | null>(null);
   const [fog, setFog] = useState<FogPainter | null>(null);
@@ -105,7 +112,7 @@ export function MapPanel({
   const [heroSelected, setHeroSelected] = useState(false);
   const drag = useRef<{ id: number; x: number; y: number; camX: number; camY: number; moved: boolean } | null>(null);
   // Гравець сам зсунув огляд — тоді зміна розміру вікна вже не повертає камеру на героя.
-  const userPanned = useRef(false);
+  const userPanned = useRef(savedCamera !== null);
   const walk = useRef<Walk | null>(null);
   const face = useRef<1 | -1>(1);
   const frame = useRef<Omit<FrameInput, 'hero' | 'time' | 'still'> | null>(null);
@@ -244,6 +251,19 @@ export function MapPanel({
     return () => cancelAnimationFrame(handle);
   }, [still]);
 
+  // Екран карти закривають (вкладка чи меню) — запам'ятовуємо місце огляду.
+  const leave = useRef(onLeave);
+  useEffect(() => {
+    leave.current = onLeave;
+  });
+  useEffect(
+    () => () => {
+      const last = frame.current?.camera;
+      if (last) leave.current(userPanned.current ? { x: last.x, y: last.y } : null);
+    },
+    [],
+  );
+
   // Вкладку закрили посеред руху — завершуємо хід одразу, щоб не лишити гру «в дорозі».
   useEffect(
     () => () => {
@@ -367,7 +387,18 @@ export function MapPanel({
   };
   const screenCell = (event: PointerEvent<HTMLCanvasElement>): GridPosition | null => {
     const rect = event.currentTarget.getBoundingClientRect();
-    return cellAtScreen(camera, T, view, event.clientX - rect.left, event.clientY - rect.top);
+    const sx = event.clientX - rect.left;
+    const sy = event.clientY - rect.top;
+    const cell = cellAtScreen(camera, T, view, sx, sy);
+    if (!cell || !explored(view, cell)) return cell;
+    // Великий замок накриває сусідні клітини: картинка веде до нього, але загони й об'єкти — самі по собі.
+    if ([...view.armies, ...view.objects, ...view.settlements].some((item) => same(item.position, cell))) return cell;
+    const image = (id: Parameters<SpriteSheet['get']>[0]) => sprites?.get(id)?.[0] ?? null;
+    const castle = castleAtPoint(castlesOf(view), { x: sx + camera.x, y: sy + camera.y }, T, image, (id, u, v) => {
+      const found = image(id);
+      return found !== null && spriteOpaqueAt(found, u, v);
+    });
+    return castle?.position ?? cell;
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLCanvasElement>) => {
