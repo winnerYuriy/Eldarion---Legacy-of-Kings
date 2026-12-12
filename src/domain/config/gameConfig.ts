@@ -100,6 +100,11 @@ export function findUnitDefinition(config: GameConfig, id: Id): UnitDefinition |
   return config.units.find((definition) => definition.id === id);
 }
 
+/** Покращена версія юніта (I-28); undefined — немає або це вже вона. */
+export function findUnitUpgrade(config: GameConfig, id: Id): UnitDefinition | undefined {
+  return config.units.find((definition) => definition.upgradeOf === id);
+}
+
 function duplicateIds(collection: string, ids: readonly (string | number)[]): DomainError[] {
   const seen = new Set<string | number>();
   const reported = new Set<string | number>();
@@ -194,6 +199,12 @@ function checkReferences(config: GameConfig): DomainError[] {
     for (const required of unit.requiredBuildings) {
       if (!buildingById.has(required)) errors.push(brokenReference(`units.${unit.id}`, 'requiredBuildings', 'buildings', required));
     }
+    if (unit.upgradeOf !== null) {
+      const base = findUnitDefinition(config, unit.upgradeOf);
+      if (!base) errors.push(brokenReference(`units.${unit.id}`, 'upgradeOf', 'units', unit.upgradeOf));
+      else if (base.upgradeOf !== null) errors.push(ruleViolation('only base units have upgrades', { unit: unit.id }));
+      if (findUnitUpgrade(config, unit.upgradeOf) !== unit) errors.push(ruleViolation('one upgrade per unit', { unit: unit.upgradeOf }));
+    }
     const recruiter = buildingById.get(unit.recruitedAt);
     if (!recruiter) {
       errors.push(brokenReference(`units.${unit.id}`, 'recruitedAt', 'buildings', unit.recruitedAt));
@@ -257,7 +268,9 @@ function checkConstructionAndMarket(config: GameConfig): DomainError[] {
 /** Узгодженість правил війська (GAME_BALANCE.md §8.1; I-25). */
 function checkArmy(config: GameConfig): DomainError[] {
   const errors: DomainError[] = [];
-  const { minRecruitCount, maxStackSize, maxStacksPerArmy } = config.army;
+  const { minRecruitCount, maxStackSize, maxStacksPerArmy, maxRecruitCountByLevel } = config.army;
+  if (maxRecruitCountByLevel.length !== config.buildingLevels.maxLevel) errors.push(ruleViolation('recruit limit covers every building level'));
+  if (maxRecruitCountByLevel.some((limit) => limit < minRecruitCount)) errors.push(ruleViolation('recruit limit >= minRecruitCount'));
   if (minRecruitCount > maxStackSize) errors.push(ruleViolation('minRecruitCount <= maxStackSize'));
   const armies = [config.scenario.playerArmy.stacks, ...config.scenario.objects.flatMap((o) => (o.guard ? [o.guard.stacks] : []))];
   for (const stacks of armies) {

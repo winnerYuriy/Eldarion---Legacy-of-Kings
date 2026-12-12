@@ -1,7 +1,7 @@
 # ART_INVENTORY.md
 # ЕЛЬДАРІОН: СПАДОК КОРОЛІВ
 
-**Версія документа:** 1.7
+**Версія документа:** 1.8
 **Призначення:** перелік графіки, її призначення в грі та статус. Джерело істини про те, які зображення беремо, куди і що відкладаємо.
 
 ## 1. Джерела
@@ -26,6 +26,7 @@
 | `public/assets/images/loading-screen.jpg` | Екран завантаження, тимчасові екрани, картка місії, галерея |
 | `public/assets/video/intro.mp4` | Вступний ролик між завантаженням і меню; пропускається, вимикається в налаштуваннях. Варто стиснути до 2–3 МБ |
 | `public/assets/images/units/{militia,spearman,archer,swordsman,crossbowman,shieldbearer}.webp` | Військо гравця: жетони в битві, панель «Зараз діє», армія героя, гарнізон, найм у казармі |
+| `public/assets/images/units/{spearman_2,archer_2,swordsman_2}.webp` | Покращені воїни. Вихідники: `incoming-art/units/spearman_2.png`; `incoming-art/leonardo-2026-12-12/` — «veteran medieval swordsman» і «medieval crossbowman» (на ньому лук, тож це стрілець). Ще потрібні `militia_2`, `crossbowman_2`, `shieldbearer_2` — до того базове зображення із зіркою |
 | `public/assets/images/heroes/yarema.webp` | Портрет Яреми у вікнах подій місії (з `incoming-art/heroes/yarema_portrait.jpg`, обрізано водяний знак, 234 × 234) |
 | `public/assets/images/settlement/` | Мальоване село на вкладці «Поселення»: тло `village_bg`, будівлі `<id>_<рівень>`, ділянка `plot_empty`. Закрите місце — просто трава (рішення власника 2026-12-12). Є: тло, вільна ділянка `plot_empty`, `town_hall_1`, `farm_1`, `sawmill_1`, `quarry_1`, `barracks_1`. Фон прибирає `python tools/cutout-buildings.py incoming-art/settlement public/assets/images/settlement <ключ>=<файл> …`; новий ключ додається в `SETTLEMENT_ART` (`src/presentation/assets.ts`). Без картинки свого рівня будівля показує нижчий рівень, без жодної — табличку |
 | `public/assets/images/units/bandit_{militia,spearman,archer}.webp` | Розбійники: ті самі типи юнітів, власний набір зображень (вибирається за власником армії) |
@@ -88,6 +89,10 @@
 - **Ракурс:** три чверті збоку для спрайтів поверх пласких тайлів квадратної сітки.
 
 ## 6. Журнал змін
+
+### 1.8 — 2026-12-12
+
+Підключено зображення трьох покращених воїнів; `tools/cutout-units.py` краще прибирає тінь на бежевому тлі.
 
 ### 1.7 — 2026-12-12
 

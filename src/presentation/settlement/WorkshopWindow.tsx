@@ -5,6 +5,7 @@ import {
   type ArmyView,
   type RecipeView,
   type RecruitOptionView,
+  type StackUpgradeView,
   type WorkshopView,
 } from '../../application/queries/settlementView';
 import { scaleCost, unitName } from './armyFormat';
@@ -25,12 +26,63 @@ interface WorkshopWindowProps {
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), Math.max(min, max));
 
-function recruitReason(option: RecruitOptionView): string | null {
+function recruitReason(option: Pick<RecruitOptionView, 'available' | 'blockedBy' | 'missingBuildings'> & { tier?: number }): string | null {
   if (option.available) return null;
   if (option.blockedBy.includes('TIER_TOO_LOW')) return `${ts.requiresTier} ${option.tier}`;
   if (option.missingBuildings.length > 0) return `${t.requires}: ${option.missingBuildings.map(buildingName).join(', ')}`;
   const code = option.blockedBy[0];
   return (code && strings.errors[code]) ?? strings.errors['unknown'] ?? null;
+}
+
+/** Загони у фортеці, які казарма II+ може перевчити (I-28). */
+function StackUpgrades({ upgrades, onUpgrade }: { upgrades: readonly StackUpgradeView[]; onUpgrade: (stackId: string) => void }) {
+  return (
+    <section className="workshop__section" aria-labelledby="stack-upgrades-title" data-panel="stack-upgrades">
+      <h3 id="stack-upgrades-title" className="workshop__title">{t.stackUpgradesTitle}</h3>
+      <p className="note">{upgrades.length > 0 ? t.stackUpgradesHint : t.stackUpgradesEmpty}</p>
+      <ul className="build-list">
+        {upgrades.map((upgrade) => {
+          const reason = recruitReason(upgrade);
+          return (
+            <li
+              key={upgrade.stackId}
+              className={`build-option${upgrade.available ? '' : ' build-option--blocked'}`}
+              data-upgrade-stack={upgrade.stackId}
+            >
+              <UnitArt className="unit-figure" unitTypeId={upgrade.targetUnitTypeId} />
+              <div className="build-option__info">
+                <p className="build-option__name">
+                  {unitName(upgrade.unitTypeId)} {upgrade.count} → {unitName(upgrade.targetUnitTypeId)}
+                </p>
+                <p className="note">{upgrade.army === 'hero' ? t.heroArmy : t.garrison}</p>
+                <p className="unit-stats">
+                  {(['hp', 'attack', 'armor', 'range'] as const)
+                    .filter((stat) => upgrade.to[stat] !== upgrade.from[stat])
+                    .map((stat) => (
+                      <span key={stat} title={t.stats[stat]}>
+                        {t.statIcons[stat]} {upgrade.from[stat]} → {upgrade.to[stat]}
+                      </span>
+                    ))}
+                </p>
+                {reason && <p className="build-option__reason">{reason}</p>}
+              </div>
+              <div className="workshop__action">
+                <button
+                  type="button"
+                  className="button button--small button--primary"
+                  disabled={!upgrade.available}
+                  aria-label={`${t.upgradeStack}: ${unitName(upgrade.unitTypeId)} ${upgrade.count}`}
+                  onClick={() => onUpgrade(upgrade.stackId)}
+                >
+                  ⬆ {t.upgradeStack} · {costText(upgrade.cost)}
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }
 
 /** Вікно казарми чи кузні: найм (лише казарма), замовлення спорядження й черга будівлі. */
@@ -103,6 +155,10 @@ export function WorkshopWindow({ workshop, army, run, onClose }: WorkshopWindowP
             })}
           </ul>
         </section>
+      )}
+
+      {workshop.recruits && army.upgradesStacks && (
+        <StackUpgrades upgrades={army.stackUpgrades} onUpgrade={(stackId) => run({ type: 'UpgradeStack', stackId })} />
       )}
 
       <section className="workshop__section" aria-labelledby="recipes-title">

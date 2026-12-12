@@ -63,8 +63,6 @@ export const buildings = [
     demolishable: true,
     crafting: { fixedWorkers: 2 },
     recruitment: true,
-    // Ефекти казарми II–III (покращені воїни, більший найм) — частина 4 росту поселення.
-    upgradeable: false,
   },
   {
     id: 'forge',

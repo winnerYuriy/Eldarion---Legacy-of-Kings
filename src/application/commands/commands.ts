@@ -3,6 +3,7 @@ import { battleActionCommand, closeBattleCommand, startBattleCommand } from '../
 import { queueEquipmentOrder } from '../../domain/army/equipmentProduction';
 import { garrisonOf, transferStack } from '../../domain/army/garrison';
 import { queueRecruitment } from '../../domain/army/recruitment';
+import { upgradeStack } from '../../domain/army/unitUpgrade';
 import type { GameConfig } from '../../domain/config/gameConfig';
 import {
   demolishBuilding,
@@ -55,6 +56,7 @@ const settlementCommandSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('QueueRecruitment'), ...settlementCommand, unitTypeId: idSchema, count: positiveIntSchema }),
   z.object({ type: z.literal('TransferStack'), ...settlementCommand, stackId: idSchema }),
+  z.object({ type: z.literal('UpgradeStack'), ...settlementCommand, stackId: idSchema }),
 ]);
 type SettlementCommand = z.infer<typeof settlementCommandSchema>;
 
@@ -175,6 +177,8 @@ function applyToSettlement(
     }
     case 'TransferStack':
       return transferStack(state, settlement.id, command.stackId, config);
+    case 'UpgradeStack':
+      return upgradeStack(state, settlement.id, command.stackId, config);
   }
 }
 

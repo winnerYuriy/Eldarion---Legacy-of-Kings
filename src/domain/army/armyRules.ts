@@ -6,8 +6,12 @@ import { MORALE_MAX, MORALE_MIN } from './unitStack';
 export const armyRulesSchema = z.object({
   /** Найменший розмір замовлення найму (§8.1). */
   minRecruitCount: positiveIntSchema,
-  /** Найбільший розмір загону; замовлення найму не більше за нього (§8.1). */
+  /** Найбільший розмір загону (§8.1). */
   maxStackSize: positiveIntSchema,
+  /** Найбільше замовлення найму за рівнем казарми (рівень 1 — індекс 0; I-28). */
+  maxRecruitCountByLevel: z.array(positiveIntSchema).min(1),
+  /** З якого рівня казарма наймає покращених воїнів замість базових і покращує загони (I-28). */
+  upgradedUnitsLevel: positiveIntSchema,
   /** Тривалість найму в ходах (§8.1). */
   recruitTime: positiveIntSchema,
   /** Мораль новобранців — стартова мораль (§9.6). */

@@ -84,22 +84,35 @@ export async function preloadAssets(
  * Для армій інших власників — свій набір із префіксом (розбійники — `bandit_`).
  * Юніт без зображення показується значком.
  */
-const UNIT_ART = new Set([
+export const UNIT_ART: ReadonlySet<string> = new Set([
   'militia',
   'spearman',
   'archer',
   'swordsman',
   'crossbowman',
   'shieldbearer',
+  'spearman_2',
+  'archer_2',
+  'swordsman_2',
   'bandit_militia',
   'bandit_spearman',
   'bandit_archer',
 ]);
 const OWNER_ART_PREFIX: Readonly<Record<string, string>> = { bandits: 'bandit_' };
 
-export function unitArtUrl(unitTypeId: string, ownerId?: string): string | null {
-  const id = `${(ownerId && OWNER_ART_PREFIX[ownerId]) ?? ''}${unitTypeId}`;
-  return UNIT_ART.has(id) ? `${base}assets/images/units/${id}.webp` : null;
+/** Покращений воїн — `<базовий>_2` (I-28). */
+export function baseUnitId(unitTypeId: string): string {
+  return unitTypeId.replace(/_2$/, '');
+}
+
+/**
+ * Зображення юніта. Покращений воїн без власного показується базовим, і тоді `starred` —
+ * на ньому малюють зірку.
+ */
+export function unitArt(unitTypeId: string, ownerId?: string, available: ReadonlySet<string> = UNIT_ART): { url: string; starred: boolean } | null {
+  const prefix = (ownerId && OWNER_ART_PREFIX[ownerId]) ?? '';
+  const id = [unitTypeId, baseUnitId(unitTypeId)].map((unit) => prefix + unit).find((key) => available.has(key));
+  return id === undefined ? null : { url: `${base}assets/images/units/${id}.webp`, starred: id !== prefix + unitTypeId };
 }
 
 /**

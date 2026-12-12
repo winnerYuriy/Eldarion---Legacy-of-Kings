@@ -150,9 +150,43 @@ describe('рівні будівель — після фінальної пере
     expect(getSettlementView(state, FORT, config)!.slots[0]!.building!.level).toBe(2);
   });
 
-  it('казарму поки не покращують: її ефекти з’являться з покращеними воїнами', () => {
+  it('казарма: II — покращені воїни й перенавчання загонів, III — замовлення до 40', () => {
     const session = createGameSession(config);
     session.execute({ type: 'StartConstruction', settlementId: FORT, slotId: 'slot-5', definitionId: 'barracks' });
-    expect(getSettlementView(session.getSnapshot().state, FORT, config)!.slots[4]!.building!.upgrade).toBeNull();
+    const state = session.getSnapshot().state;
+    const viewAt = (level: number) =>
+      getSettlementView(
+        {
+          ...state,
+          settlements: state.settlements.map((s) => ({
+            ...s,
+            tier: level as 1 | 2 | 3,
+            builtThisTurn: false,
+            resources: { gold: 1000, wood: 500, stone: 500, iron: 100, food: 200 },
+            buildings: s.buildings.map((b) => (b.definitionId === 'barracks' ? { ...b, level } : b)),
+          })),
+        },
+        FORT,
+        config,
+      )!;
+    const upgradeOf = (level: number) => viewAt(level).slots[4]!.building!.upgrade;
+
+    expect(upgradeOf(1)).toMatchObject({ targetLevel: 2, effects: [{ kind: 'elite' }] });
+    expect(viewAt(1).army).toMatchObject({ upgradesStacks: false, stackUpgrades: [] });
+    expect(viewAt(1).army.recruitOptions.map((o) => o.unitTypeId)).toContain('militia');
+
+    expect(upgradeOf(2)).toMatchObject({ targetLevel: 3, effects: [{ kind: 'recruits', from: 20, to: 40 }] });
+    const army = viewAt(2).army;
+    expect(army.recruitOptions).toHaveLength(6);
+    expect(army.recruitOptions.every((o) => o.unitTypeId.endsWith('_2'))).toBe(true);
+    // Вісім ополченців героя: (12 − 8) × 8 золота.
+    expect(army.stackUpgrades).toEqual([
+      {
+        stackId: 'army-player-stack-1', army: 'hero', unitTypeId: 'militia', targetUnitTypeId: 'militia_2', count: 8,
+        from: { hp: 10, attack: 3, armor: 1, range: 1 }, to: { hp: 13, attack: 4, armor: 2, range: 1 },
+        cost: { gold: 32 }, available: true, blockedBy: [], missingBuildings: [],
+      },
+    ]);
+    expect(upgradeOf(3)).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { unitArtUrl } from '../assets';
+import { unitArt } from '../assets';
 import { unitIcon } from '../settlement/armyFormat';
 
 interface UnitArtProps {
@@ -10,20 +10,28 @@ interface UnitArtProps {
   mirrored?: boolean;
 }
 
-/** Фігура юніта на повний зріст; якщо зображення немає — значок. Підпис дає сусідній текст. */
+/** Фігура юніта на повний зріст; якщо зображення немає — значок, а покращений воїн без власного — базовий із зіркою. Підпис дає сусідній текст. */
 export function UnitArt({ unitTypeId, ownerId, className, mirrored = false }: UnitArtProps) {
-  const url = unitArtUrl(unitTypeId, ownerId);
-  if (!url) {
+  const art = unitArt(unitTypeId, ownerId);
+  if (!art) {
     return (
       <span className={`${className} unit-art--icon`} aria-hidden="true">
         {unitIcon(unitTypeId)}
       </span>
     );
   }
+  if (art.starred) {
+    return (
+      <span className={`${className} unit-art--starred${mirrored ? ' unit-art--mirrored' : ''}`} aria-hidden="true">
+        <img src={art.url} alt="" draggable={false} data-unit-art={unitTypeId} />
+        <span className="unit-art__star">★</span>
+      </span>
+    );
+  }
   return (
     <img
       className={`${className}${mirrored ? ' unit-art--mirrored' : ''}`}
-      src={url}
+      src={art.url}
       alt=""
       aria-hidden="true"
       draggable={false}

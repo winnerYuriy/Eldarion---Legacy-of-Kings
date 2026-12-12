@@ -1,4 +1,5 @@
 import { strings } from '../../config/content/strings.uk';
+import { baseUnitId } from '../assets';
 import type { ResourceBundle } from '../../domain/economy/resources';
 
 /** Вартість N одиниць для підпису кнопки (лише відображення; списує домен). */
@@ -21,5 +22,5 @@ const UNIT_ICONS: Readonly<Record<string, string>> = {
 
 /** Значок юніта — там, де немає зображення. */
 export function unitIcon(unitTypeId: string): string {
-  return UNIT_ICONS[unitTypeId] ?? '⚑';
+  return UNIT_ICONS[baseUnitId(unitTypeId)] ?? '⚑';
 }

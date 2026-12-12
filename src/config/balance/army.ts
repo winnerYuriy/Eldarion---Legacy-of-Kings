@@ -4,6 +4,8 @@ import type { GameConfigInput } from '../../domain/config/gameConfig';
 export const army = {
   minRecruitCount: 5,
   maxStackSize: 20,
+  maxRecruitCountByLevel: [20, 20, 40],
+  upgradedUnitsLevel: 2,
   recruitTime: 1,
   recruitMorale: 70,
   maxStacksPerArmy: 6,
@@ -22,10 +24,10 @@ export const equipment = [
   { id: 'light_armor', producedAt: 'forge', cost: { iron: 3 }, time: 2 },
 ] satisfies GameConfigInput['equipment'];
 
-/** Військові юніти MVP; характеристики на одного бійця (GAME_BALANCE.md §8). Рівень II — казарма + кузня (I-25). */
-export const units = [
+/** Базові воїни; характеристики на одного бійця (GAME_BALANCE.md §8). Рівень II — казарма + кузня (I-25). */
+const baseUnits = [
   {
-    id: 'militia',
+    id: 'militia' as const,
     tier: 1,
     hp: 10,
     attack: 3,
@@ -38,7 +40,7 @@ export const units = [
     recruitedAt: 'barracks',
   },
   {
-    id: 'spearman',
+    id: 'spearman' as const,
     tier: 1,
     hp: 14,
     attack: 5,
@@ -51,7 +53,7 @@ export const units = [
     recruitedAt: 'barracks',
   },
   {
-    id: 'archer',
+    id: 'archer' as const,
     tier: 1,
     hp: 10,
     attack: 4,
@@ -64,7 +66,7 @@ export const units = [
     recruitedAt: 'barracks',
   },
   {
-    id: 'swordsman',
+    id: 'swordsman' as const,
     tier: 2,
     hp: 16,
     attack: 6,
@@ -78,7 +80,7 @@ export const units = [
     requiredBuildings: ['forge'],
   },
   {
-    id: 'crossbowman',
+    id: 'crossbowman' as const,
     tier: 2,
     hp: 12,
     attack: 6,
@@ -92,7 +94,7 @@ export const units = [
     requiredBuildings: ['forge'],
   },
   {
-    id: 'shieldbearer',
+    id: 'shieldbearer' as const,
     tier: 2,
     hp: 14,
     attack: 4,
@@ -106,3 +108,22 @@ export const units = [
     requiredBuildings: ['forge'],
   },
 ] satisfies GameConfigInput['units'];
+
+/**
+ * Покращені воїни казарми II+ (GAME_BALANCE.md §8.2; I-28). Спорядження, їжа, рівень
+ * і потрібні будівлі — як у базового; змінюються лише ці числа.
+ */
+const upgrades = {
+  militia: { hp: 13, attack: 4, armor: 2, range: 1, recruitCost: { gold: 12 } },
+  spearman: { hp: 18, attack: 6, armor: 3, range: 1, recruitCost: { gold: 26 } },
+  archer: { hp: 12, attack: 5, armor: 2, range: 5, recruitCost: { gold: 28 } },
+  swordsman: { hp: 20, attack: 7, armor: 4, range: 1, recruitCost: { gold: 31 } },
+  crossbowman: { hp: 15, attack: 7, armor: 3, range: 6, recruitCost: { gold: 39 } },
+  shieldbearer: { hp: 18, attack: 5, armor: 5, range: 1, recruitCost: { gold: 22 } },
+} as const;
+
+/** Усі військові юніти: базові й покращені (ID — `<базовий>_2`). */
+export const units: GameConfigInput['units'] = [
+  ...baseUnits,
+  ...baseUnits.map((unit) => ({ ...unit, ...upgrades[unit.id], id: `${unit.id}_2`, upgradeOf: unit.id })),
+];
