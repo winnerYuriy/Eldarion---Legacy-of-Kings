@@ -3,6 +3,7 @@ import { strings } from '../../config/content/strings.uk';
 import type { RoutePlanView, WorldView } from '../../application/queries/worldView';
 import type { TurnReport } from '../../application/turn/endTurn';
 import type { GridPosition } from '../../domain/shared/schema';
+import { playSound } from '../audio/audioEngine';
 import { castleAtPoint, castlesOf } from '../canvas/castles';
 import { loadMapSprites, spriteOpaqueAt, type SpriteSheet } from '../canvas/sprites';
 import { createFogPainter, type FogPainter } from '../canvas/fog';
@@ -50,6 +51,8 @@ interface Walk {
   readonly points: readonly GridPosition[];
   readonly start: number;
   done: boolean;
+  /** Клітина маршруту, крок у яку вже прозвучав. */
+  heard: number;
   readonly finish: () => void;
 }
 
@@ -229,6 +232,10 @@ export function MapPanel({
       }
       if (w.done && same(hero.position, w.points[steps])) walk.current = null;
       const i = Math.min(steps - 1, Math.floor(progress));
+      if (!w.done && i > w.heard) {
+        w.heard = i;
+        playSound('hoof');
+      }
       const a = w.points[i] ?? hero.position;
       const b = w.points[i + 1] ?? a;
       const k = w.done ? 1 : progress - i;
@@ -310,7 +317,7 @@ export function MapPanel({
       finish();
       return;
     }
-    walk.current = { points: [hero.position, ...today], start: performance.now(), done: false, finish };
+    walk.current = { points: [hero.position, ...today], start: performance.now(), done: false, heard: -1, finish };
     onWalkingChange(true);
     // Запасний таймер: якщо вкладка браузера у фоні й кадри не йдуть.
     window.setTimeout(() => {
