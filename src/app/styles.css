@@ -406,6 +406,12 @@ label {
   opacity: 1;
 }
 
+/* «Повернутися у гру» — головна дія, поки гра не закінчена. */
+.menu-hotspot--resume {
+  border-color: var(--c-gold);
+  color: var(--c-gold-bright);
+}
+
 /* Ефект натискання: кнопка «втискається» — зсув униз, внутрішня тінь, темніший фон. */
 .menu-hotspot:active {
   transform: translateY(0.18cqw) scale(0.985);

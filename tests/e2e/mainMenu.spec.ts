@@ -69,6 +69,78 @@ test.describe('запуск і головне меню', () => {
     await expect(page.getByRole('navigation', { name: 'Головне меню' })).toBeVisible();
   });
 
+  test('«Повернутися у гру» є лише після виходу з гри й відкриває той самий вигляд', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const back = menuItem(page, 'Повернутися у гру');
+    const map = page.getByRole('img', { name: /Глобальна карта/ });
+    const toMenu = () => page.getByRole('button', { name: 'Головне меню' }).click();
+
+    await openMainMenu(page);
+    await expect(back).toHaveCount(0);
+    await menuItem(page, 'Нова гра').click();
+    await page.getByRole('button', { name: 'Почати кампанію' }).click();
+    await closeMissionEvents(page);
+    await page.getByRole('button', { name: 'Завершити хід' }).click();
+
+    // З міста — назад у місто, на той самий хід.
+    await page.getByRole('tab', { name: /Поселення/ }).click();
+    await toMenu();
+    await expect(back).toHaveText('Повернутися у гру');
+    await back.click();
+    await expect(page.getByRole('tab', { name: /Поселення/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('.village')).toBeVisible();
+    await expect(page.locator('[data-turn]')).toHaveAttribute('data-turn', '2');
+
+    // З карти — назад на карту: те саме місце огляду й той самий маршрут.
+    await page.getByRole('tab', { name: /Карта/ }).click();
+    await expect(map).toHaveAttribute('data-ready', 'true', { timeout: 15_000 });
+    const [T, x, y] = await Promise.all(['data-tile', 'data-cam-x', 'data-cam-y'].map(async (k) => Number(await map.getAttribute(k))));
+    await map.click({ position: { x: 10.5 * T! - x!, y: 18.5 * T! - y! } });
+    await expect(map).toHaveAttribute('data-route', '10,18');
+    await map.hover();
+    await page.mouse.wheel(0, 300);
+    await expect(map).not.toHaveAttribute('data-cam-y', String(y));
+    const camera = await map.getAttribute('data-cam-y');
+    await toMenu();
+    await back.click();
+    await expect(map).toHaveAttribute('data-ready', 'true', { timeout: 15_000 });
+    await expect(map).toHaveAttribute('data-cam-y', camera!);
+    await expect(map).toHaveAttribute('data-route', '10,18');
+
+    // Нова гра починається з чистого вигляду.
+    await page.getByRole('tab', { name: /Поселення/ }).click();
+    await toMenu();
+    await menuItem(page, 'Нова гра').click();
+    await page.getByRole('button', { name: 'Почати кампанію' }).click();
+    await closeMissionEvents(page);
+    await expect(page.locator('[data-turn]')).toHaveAttribute('data-turn', '1');
+    await expect(map).toHaveAttribute('data-route', '');
+  });
+
+  test('з «Повернутися у гру» меню керується стрілками, а кнопки не накладаються', async ({ page }) => {
+    await openMainMenu(page);
+    await menuItem(page, 'Нова гра').click();
+    await page.getByRole('button', { name: 'Почати кампанію' }).click();
+    await closeMissionEvents(page);
+    await page.getByRole('button', { name: 'Головне меню' }).click();
+
+    const boxes = await page.locator('.menu-hotspot').evaluateAll((items) =>
+      items.map((item) => ({ top: item.getBoundingClientRect().top, bottom: item.getBoundingClientRect().bottom, fits: item.scrollWidth <= item.clientWidth })),
+    );
+    expect(boxes).toHaveLength(6);
+    boxes.forEach((box, i) => {
+      expect(box.fits).toBe(true);
+      if (i > 0) expect(box.top).toBeGreaterThanOrEqual(boxes[i - 1]!.bottom);
+    });
+    await page.keyboard.press('ArrowDown');
+    await expect(menuItem(page, 'Повернутися у гру')).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(menuItem(page, 'Вихід')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Кампанія «Вигнанець»' })).toBeVisible();
+  });
+
   test('вихід у вкладці з історією: скасування лишає в меню, підтвердження показує прощання', async ({ page }) => {
     // Попередня сторінка в історії — браузер не дозволить закрити вкладку.
     await page.goto('/?previous-page');

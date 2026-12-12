@@ -44,6 +44,7 @@ export const strings = {
   menu: {
     ariaLabel: 'Головне меню',
     items: {
+      resume: 'Повернутися у гру',
       newGame: 'Нова гра',
       continue: 'Продовжити',
       settings: 'Налаштування',

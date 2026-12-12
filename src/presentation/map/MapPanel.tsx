@@ -62,6 +62,10 @@ interface MapPanelProps {
   /** Ціль прокладеного маршруту (зберігається між вкладками й ходами). */
   routeTarget: GridPosition | null;
   onRouteTargetChange: (target: GridPosition | null) => void;
+  /** Місце огляду, з якого гравець пішов із карти; null — огляд на героєві. */
+  savedCamera: { readonly x: number; readonly y: number } | null;
+  /** Карту закривають: місце огляду, якщо гравець сам його зсунув. */
+  onLeave: (camera: { readonly x: number; readonly y: number } | null) => void;
   walking: boolean;
   onWalkingChange: (walking: boolean) => void;
   /** Команда руху на клітину, досяжну цього ходу; false — домен відмовив. */
@@ -86,6 +90,8 @@ export function MapPanel({
   planRoute,
   routeTarget,
   onRouteTargetChange,
+  savedCamera,
+  onLeave,
   walking,
   onWalkingChange,
   onMove,
@@ -96,7 +102,7 @@ export function MapPanel({
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [T] = useState(() => tileSizeFor(window.innerWidth));
-  const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, viewW: 0, viewH: 0 });
+  const [camera, setCamera] = useState<Camera>({ x: savedCamera?.x ?? 0, y: savedCamera?.y ?? 0, viewW: 0, viewH: 0 });
   const [sprites, setSprites] = useState<SpriteSheet | null>(null);
   const [terrain, setTerrain] = useState<{ canvas: HTMLCanvasElement; pixelRatio: number } | null>(null);
   const [fog, setFog] = useState<FogPainter | null>(null);
@@ -106,7 +112,7 @@ export function MapPanel({
   const [heroSelected, setHeroSelected] = useState(false);
   const drag = useRef<{ id: number; x: number; y: number; camX: number; camY: number; moved: boolean } | null>(null);
   // Гравець сам зсунув огляд — тоді зміна розміру вікна вже не повертає камеру на героя.
-  const userPanned = useRef(false);
+  const userPanned = useRef(savedCamera !== null);
   const walk = useRef<Walk | null>(null);
   const face = useRef<1 | -1>(1);
   const frame = useRef<Omit<FrameInput, 'hero' | 'time' | 'still'> | null>(null);
@@ -244,6 +250,19 @@ export function MapPanel({
     handle = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(handle);
   }, [still]);
+
+  // Екран карти закривають (вкладка чи меню) — запам'ятовуємо місце огляду.
+  const leave = useRef(onLeave);
+  useEffect(() => {
+    leave.current = onLeave;
+  });
+  useEffect(
+    () => () => {
+      const last = frame.current?.camera;
+      if (last) leave.current(userPanned.current ? { x: last.x, y: last.y } : null);
+    },
+    [],
+  );
 
   // Вкладку закрили посеред руху — завершуємо хід одразу, щоб не лишити гру «в дорозі».
   useEffect(
