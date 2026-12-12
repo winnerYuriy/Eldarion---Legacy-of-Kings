@@ -97,7 +97,7 @@ export const strings = {
     languageSection: 'Мова',
     language: 'Мова інтерфейсу',
     languageUkrainian: 'Українська',
-    audioNote: 'Музика та звуки з\'являться пізніше; гучність уже зберігається.',
+    audioNote: 'Щоб вимкнути музику чи звуки, поставте 0 %.',
   },
 
   extras: {

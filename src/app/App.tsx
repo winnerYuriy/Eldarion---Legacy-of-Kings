@@ -1,5 +1,6 @@
 import { loadGameConfig } from '../infrastructure/config/loadGameConfig';
 import { createBrowserSaveStore } from '../infrastructure/save/browserSaveStore';
+import { useGameAudio } from '../presentation/audio/useGameAudio';
 import { FarewellScreen } from '../presentation/screens/FarewellScreen';
 import { GameScreen } from '../presentation/screens/GameScreen';
 import { IntroScreen } from '../presentation/screens/IntroScreen';
@@ -31,6 +32,7 @@ function CurrentScreen() {
 }
 
 export function App() {
+  useGameAudio();
   return (
     <GameConfigContext.Provider value={gameConfig}>
       <SaveStoreContext.Provider value={saveStore}>

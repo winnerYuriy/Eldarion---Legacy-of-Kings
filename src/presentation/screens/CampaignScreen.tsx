@@ -6,6 +6,9 @@ import { getSettlementView } from '../../application/queries/settlementView';
 import { createHeroRoutePlanner, getWorldView } from '../../application/queries/worldView';
 import type { GameSession } from '../../application/session/gameSession';
 import type { GridPosition } from '../../domain/shared/schema';
+import { playerSide } from '../../application/battle/battleCommands';
+import { playSound, setMusic } from '../audio/audioEngine';
+import { battleSounds, commandSound } from '../audio/gameSounds';
 import { IMAGES, warmSettlementArt } from '../assets';
 import { BattlePanel } from '../battle/BattlePanel';
 import {
@@ -52,6 +55,18 @@ export function CampaignScreen({ session }: { session: GameSession }) {
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
   useEffect(warmSettlementArt, []);
 
+  const inBattle = battleView !== null;
+  useEffect(() => setMusic(inBattle ? 'battle' : 'campaign'), [inBattle]);
+  // Вікно події чи фіналу з'являється лише поза битвою — тоді й звучить.
+  const eventId = inBattle ? null : (campaignView.event?.id ?? null);
+  useEffect(() => {
+    if (eventId) playSound('event', 0.15);
+  }, [eventId]);
+  const finale = !inBattle && !campaignView.event && !eventResponse && campaignOver ? campaignView.result : null;
+  useEffect(() => {
+    if (finale) playSound(finale === 'victory' ? 'victory' : 'defeat', 0.2);
+  }, [finale]);
+
   if (!settlementView) return null;
   const t = strings.settlement;
 
@@ -61,17 +76,28 @@ export function CampaignScreen({ session }: { session: GameSession }) {
     toastTimer.current = window.setTimeout(() => setToast(null), TOAST_MS);
   };
 
-  const runBattle = (command: Record<string, unknown>): boolean => {
+  /** Надсилає команду й озвучує її наслідок; відмову домену показує повідомленням. */
+  const run = (command: Record<string, unknown>): boolean => {
+    const before = session.getSnapshot().state.activeBattle;
     const result = session.execute(command);
-    if (!result.ok) showToast(errorMessage(result.errors));
-    return result.ok;
+    if (!result.ok) {
+      playSound('error');
+      showToast(errorMessage(result.errors));
+      return false;
+    }
+    const sound = commandSound(command['type']);
+    if (sound) playSound(sound);
+    playBattle(before);
+    return true;
   };
 
-  const runSettlement = (command: Record<string, unknown>): boolean => {
-    const result = session.execute({ ...command, settlementId });
-    if (!result.ok) showToast(errorMessage(result.errors));
-    return result.ok;
+  const playBattle = (before: typeof state.activeBattle) => {
+    const { state: next } = session.getSnapshot();
+    const side = next.activeBattle ? playerSide(next, next.activeBattle) : null;
+    battleSounds(before, next.activeBattle, side).forEach(({ sound, delay }) => playSound(sound, delay));
   };
+
+  const runSettlement = (command: Record<string, unknown>): boolean => run({ ...command, settlementId });
 
   const moveHero = (target: GridPosition): boolean => {
     // Свіжий знімок: команда може йти після анімації, коли рендер ще не оновився.
@@ -82,21 +108,18 @@ export function CampaignScreen({ session }: { session: GameSession }) {
     const enemy = view.armies.some((a) => a.owner === 'enemy' && a.position.x === target.x && a.position.y === target.y);
     // На ворожу армію не ходять — її атакують (Етап 6).
     const type = enemy ? 'StartBattle' : 'MoveArmy';
-    const result = session.execute({ type, armyId: hero.armyId, x: target.x, y: target.y });
-    if (!result.ok) showToast(errorMessage(result.errors));
-    return result.ok;
+    return run({ type, armyId: hero.armyId, x: target.x, y: target.y });
   };
 
   const endTurn = () => {
+    const before = session.getSnapshot().state.activeBattle;
     const result = session.endTurn();
-    if (!result.ok) showToast(errorMessage(result.errors));
+    playSound(result.ok ? 'turn' : 'error');
+    if (result.ok) playBattle(before);
+    else showToast(errorMessage(result.errors));
   };
 
-  const resolveEvent = (eventId: string, choiceId: string | null): boolean => {
-    const result = session.execute({ type: 'ResolveEvent', eventId, choiceId });
-    if (!result.ok) showToast(errorMessage(result.errors));
-    return result.ok;
-  };
+  const resolveEvent = (id: string, choiceId: string | null): boolean => run({ type: 'ResolveEvent', eventId: id, choiceId });
 
   const newCampaign = () => {
     returnToMenu();
@@ -177,7 +200,7 @@ export function CampaignScreen({ session }: { session: GameSession }) {
       </header>
 
       {battleView ? (
-        <BattlePanel view={battleView} run={runBattle} />
+        <BattlePanel view={battleView} run={run} />
       ) : tab === 'map' ? (
         <MapPanel
           view={worldView}

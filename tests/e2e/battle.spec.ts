@@ -86,6 +86,7 @@ test.describe('покрокові битви (Етап 6)', () => {
     await clickCell(page, 22, 6);
     await clickCell(page, 22, 6);
     await expect(battle(page)).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-music', 'battle');
     await battle(page).getByRole('button', { name: /Завершити дію/ }).click();
     const tokens = () => battle(page).locator('[data-stack]').evaluateAll((all) => all.map((x) => `${x.getAttribute('data-stack')}:${x.parentElement?.getAttribute('aria-label')}`));
     const before = await tokens();
