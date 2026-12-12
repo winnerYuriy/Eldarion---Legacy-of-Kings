@@ -1,6 +1,7 @@
 import { MORALE_MAX, MORALE_MIN } from '../army/unitStack';
-import { findUnitDefinition, type GameConfig } from '../config/gameConfig';
+import type { GameConfig } from '../config/gameConfig';
 import { aliveStacks, chebyshev, isAlive, otherSide, type BattleLogEntry, type BattleSide, type BattleStack, type BattleState } from './battle';
+import { battleUnit } from './battleUnit';
 import { isShaken, stackCount } from './damage';
 
 /*
@@ -11,7 +12,7 @@ import { isShaken, stackCount } from './damage';
 const clampMorale = (value: number) => Math.min(MORALE_MAX, Math.max(MORALE_MIN, value));
 
 export function countOf(stack: BattleStack, config: GameConfig): number {
-  const unit = findUnitDefinition(config, stack.unitTypeId);
+  const unit = battleUnit(config, stack);
   return unit ? stackCount(stack, unit) : 0;
 }
 
@@ -37,7 +38,7 @@ export function nextStackOf(battle: BattleState, side: BattleSide, config: GameC
   let bestMovement = -Infinity;
   for (const stack of battle.stacks) {
     if (stack.side !== side || !canActivate(stack)) continue;
-    const movement = findUnitDefinition(config, stack.unitTypeId)?.movement ?? 0;
+    const movement = battleUnit(config, stack)?.movement ?? 0;
     if (movement > bestMovement) {
       best = stack;
       bestMovement = movement;
@@ -92,7 +93,7 @@ export function strengthShare(battle: BattleState, side: BattleSide, config: Gam
   for (const stack of battle.stacks) {
     if (stack.side !== side) continue;
     current += stack.currentHp;
-    initial += stack.initialCount * (findUnitDefinition(config, stack.unitTypeId)?.hp ?? 1);
+    initial += stack.initialCount * (battleUnit(config, stack)?.hp ?? 1);
   }
   return initial > 0 ? current / initial : 0;
 }

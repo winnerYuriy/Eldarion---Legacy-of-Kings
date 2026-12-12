@@ -1,3 +1,4 @@
+import { hardenedFlag, type BanditUpgrade } from '../../domain/campaign/difficulty';
 import { findWorldObjectDefinition, type GameConfig } from '../../domain/config/gameConfig';
 import type { ResourceType } from '../../domain/economy/resources';
 import { movementAllowance, type GameState } from '../../domain/game/gameState';
@@ -39,6 +40,8 @@ export interface ArmyView {
   /** Приблизний розмір для чужих армій; null — для власних (там є точний склад). */
   readonly sizeEstimate: ArmySizeEstimate | null;
   readonly stationary: boolean;
+  /** Надбавка загартованих розбійників (I-28); null — звичайна армія. */
+  readonly hardening: BanditUpgrade | null;
 }
 
 export interface HeroView {
@@ -133,6 +136,7 @@ export function getWorldView(state: GameState, config: GameConfig): WorldView {
             ? army.unitStacks.map(({ unitTypeId, count, morale }) => ({ unitTypeId, count, morale }))
             : null,
         stationary: army.stationary,
+        hardening: state.campaign.flags[hardenedFlag(army.ownerId)] ? config.difficulty[state.difficulty].banditUpgrade : null,
         sizeEstimate: owner === 'player' ? null : estimateArmySize(armySize(army), config.world),
       };
     }),

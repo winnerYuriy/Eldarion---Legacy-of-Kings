@@ -1,3 +1,4 @@
+import { hardenedFlag } from '../campaign/difficulty';
 import type { Army } from '../army/army';
 import { findUnitDefinition, type GameConfig } from '../config/gameConfig';
 import { findArmy, findHero, type GameState } from '../game/gameState';
@@ -8,6 +9,7 @@ import type { GridPosition, Id } from '../shared/schema';
 import { findObjectAt, samePosition, tileAt } from '../world/world';
 import { chebyshev, type BattleMap, type BattleSide, type BattleStack, type BattleState } from './battle';
 import { beginFirstRound } from './battleFlow';
+import { stackBonus } from './battleUnit';
 import { BATTLE_TERRAIN_LEGEND, type BattleRules } from './battleRules';
 
 /** Бойова карта за шаблоном (§9.8): для поселення — «Фортеця», інакше за місцевістю клітини. */
@@ -46,18 +48,20 @@ function battleStacksFor(
 ): Result<BattleStack[]> {
   const stacks: BattleStack[] = [];
   for (const army of armies) {
+    const hardened = state.campaign.flags[hardenedFlag(army.ownerId)] === true;
     const hero = army.heroId === null ? undefined : findHero(state, army.heroId);
     for (const stack of army.unitStacks) {
       const unit = findUnitDefinition(config, stack.unitTypeId);
       if (!unit) return fail(domainError('UNIT_DEFINITION_NOT_FOUND', { unitTypeId: stack.unitTypeId }));
       const position = cells[stacks.length];
       if (!position) return fail(domainError('ARMY_STACK_LIMIT', { limit: cells.length, side }));
+      const bonus = hardened ? stackBonus(unit, config.difficulty[state.difficulty].banditUpgrade) : null;
       stacks.push({
         id: stack.id,
         armyId: army.id,
         side,
         unitTypeId: stack.unitTypeId,
-        currentHp: stack.count * unit.hp,
+        currentHp: stack.count * (unit.hp + (bonus?.hp ?? 0)),
         initialCount: stack.count,
         countAtRoundStart: stack.count,
         morale: stack.morale,
@@ -68,6 +72,7 @@ function battleStacksFor(
         attacked: false,
         defending: false,
         tactics: hasSkill(hero, 'tactics'),
+        bonus,
       });
     }
   }

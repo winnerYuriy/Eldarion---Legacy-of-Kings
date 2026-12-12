@@ -8,6 +8,7 @@ import { domainError } from '../shared/errors';
 import { fail, ok, type Result } from '../shared/result';
 import type { Id } from '../shared/schema';
 import { findObject, samePosition } from '../world/world';
+import { hardenedFlag } from './difficulty';
 import {
   emptyCampaign,
   type CampaignCondition,
@@ -75,6 +76,8 @@ function applyEffect(state: GameState, effect: CampaignEffect, config: GameConfi
       return addCivilians(state, effect.amount, config);
     case 'setFlag':
       return withCampaign(state, { flags: { ...state.campaign.flags, [effect.flag]: true } });
+    case 'hardenArmies':
+      return withCampaign(state, { flags: { ...state.campaign.flags, [hardenedFlag(effect.ownerId)]: true } });
     case 'activateObjective':
       return state.campaign.objectives[effect.objectiveId] === 'hidden'
         ? withCampaign(state, { objectives: { ...state.campaign.objectives, [effect.objectiveId]: 'active' } })
@@ -133,11 +136,18 @@ function ensureObjectives(state: GameState, config: GameConfig): GameState {
   return withCampaign(state, { objectives });
 }
 
-/** Події поточного ходу (тригер `turn`): лише точний номер — пропущені в старих збереженнях не наздоганяються. */
+/** Хід, на початку якого спрацьовує подія; null — вона залежить не від ходу. */
+function turnOf(event: CampaignEventDefinition, state: GameState, config: GameConfig): number | null {
+  if (event.trigger.type === 'turn') return event.trigger.turn;
+  if (event.trigger.type === 'banditUpgrade') return config.difficulty[state.difficulty].banditUpgrade.turn;
+  return null;
+}
+
+/** Події поточного ходу: лише точний номер — пропущені в старих збереженнях не наздоганяються. */
 export function fireTurnEvents(state: GameState, config: GameConfig): GameState {
   if (state.campaign.result !== 'inProgress') return state;
   return config.scenario.campaign.events
-    .filter((event) => event.trigger.type === 'turn' && event.trigger.turn === state.turn)
+    .filter((event) => turnOf(event, state, config) === state.turn)
     .reduce((current, event) => fireEvent(current, event, config), ensureObjectives(state, config));
 }
 

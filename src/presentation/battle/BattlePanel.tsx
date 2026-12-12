@@ -1,6 +1,7 @@
 import { strings } from '../../config/content/strings.uk';
 import type { BattleStackView, BattleView } from '../../application/queries/battleView';
 import type { BattleLogEntry } from '../../domain/battle/battle';
+import { upgradeText } from '../campaign/difficultyFormat';
 import { unitName } from '../settlement/armyFormat';
 import { UnitArt } from '../ui/UnitArt';
 import { Window } from '../ui/Window';
@@ -14,7 +15,7 @@ interface BattlePanelProps {
 }
 
 function stackLabel(stack: BattleStackView): string {
-  return `${unitName(stack.unitTypeId)} ${stack.count}`;
+  return `${unitName(stack.unitTypeId)} ${stack.count}${stack.hardened ? ` (${strings.difficulty.hardened})` : ''}`;
 }
 
 function logLine(entry: BattleLogEntry, name: (id: string) => string, playerSide: BattleView['playerSide']): string {
@@ -136,6 +137,11 @@ export function BattlePanel({ view, run }: BattlePanelProps) {
             {t.round} {view.round}/{view.maxRounds} ·{' '}
             <strong>{view.status === 'finished' ? '' : view.playerTurn ? t.yourTurn : t.enemyTurn}</strong>
           </p>
+          {view.hardening && (
+            <p className="battle-field__hardened" data-hardened>
+              {strings.difficulty.hardenedBattle}: {upgradeText(view.hardening)}
+            </p>
+          )}
         </header>
         <div
           className="battle-grid"

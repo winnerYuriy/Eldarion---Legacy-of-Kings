@@ -1,10 +1,11 @@
 import type { UnitDefinition } from '../army/unitDefinition';
-import { findUnitDefinition, type GameConfig } from '../config/gameConfig';
+import type { GameConfig } from '../config/gameConfig';
 import { domainError } from '../shared/errors';
 import { fail, ok, type Result } from '../shared/result';
 import type { GridPosition, Id } from '../shared/schema';
 import { battleTileAt, chebyshev, findBattleStack, isAlive, type BattleStack, type BattleState } from './battle';
 import { attackKind, isFlanked, reachableBattleCells } from './battleGeometry';
+import { battleUnit } from './battleUnit';
 import { canActivate, checkVictory, endActivation, handleDestroyed, nextStackOf } from './battleFlow';
 import { computeDamage, isShaken, stackCount } from './damage';
 
@@ -39,7 +40,7 @@ function activate(battle: BattleState, stackId: Id, config: GameConfig): Result<
   if (battle.activeStackId !== null && battle.activeStackId !== stackId) {
     return fail(domainError('ANOTHER_STACK_ACTIVE', { stackId, activeStackId: battle.activeStackId }));
   }
-  const unit = findUnitDefinition(config, stack.unitTypeId);
+  const unit = battleUnit(config, stack);
   if (!unit) return fail(domainError('UNIT_DEFINITION_NOT_FOUND', { unitTypeId: stack.unitTypeId }));
   if (battle.activeStackId === stackId) return ok({ battle, stack, unit });
   if (!canActivate(stack)) {
@@ -136,7 +137,7 @@ export function attackBattleStack(battle: BattleState, stackId: Id, targetId: Id
   if (isShaken(stack, config.battle)) return fail(domainError('STACK_SHAKEN', { stackId }));
   const target = findBattleStack(ready.value.battle, targetId);
   if (!target || !isAlive(target) || target.side === stack.side) return fail(domainError('INVALID_TARGET', { targetId }));
-  const targetUnit = findUnitDefinition(config, target.unitTypeId);
+  const targetUnit = battleUnit(config, target);
   if (!targetUnit) return fail(domainError('UNIT_DEFINITION_NOT_FOUND', { unitTypeId: target.unitTypeId }));
   const kind = attackKind(ready.value.battle.map, stack.position, target.position, unit);
   if (!kind) {

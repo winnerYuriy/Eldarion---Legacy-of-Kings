@@ -26,6 +26,10 @@ export const battleMapSchema = z.object({
 });
 export type BattleMap = z.infer<typeof battleMapSchema>;
 
+/** Надбавка до характеристик кожного бійця загону (загартовані розбійники, I-28). */
+export const stackBonusSchema = z.object({ hp: nonNegativeIntSchema, attack: nonNegativeIntSchema, armor: nonNegativeIntSchema });
+export type StackBonus = z.infer<typeof stackBonusSchema>;
+
 /**
  * Загін у битві. ID збігається з ID загону армії (`UnitStack.id`), тож результат
  * легко записати назад. Чисельність не зберігається: `ceil(currentHp / unit.hp)`.
@@ -53,6 +57,8 @@ export const battleStackSchema = z.object({
   defending: z.boolean(),
   /** Загін армії героя з навичкою «Тактика» (§13). */
   tactics: z.boolean(),
+  /** Надбавка, з якою загін вийшов на битву; null — звичайний. */
+  bonus: stackBonusSchema.nullable().default(null),
 });
 export type BattleStack = z.infer<typeof battleStackSchema>;
 

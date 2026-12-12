@@ -3,7 +3,7 @@ import { useSettingsStore } from '../state/settingsStore';
 import { useUiStore } from '../state/uiStore';
 import { playSound, setHidden, setMusic, setVolumes, unlock } from './audioEngine';
 
-const CLICKABLE = 'button, [role=tab], input[type=checkbox], select';
+const CLICKABLE = 'button, [role=tab], input[type=checkbox], input[type=radio], select';
 
 /** Звук усієї гри: дозвіл браузера, гучність із налаштувань, клацання кнопок, музика меню. */
 export function useGameAudio(): void {

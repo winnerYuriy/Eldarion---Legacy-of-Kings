@@ -41,6 +41,8 @@ export const campaignEffectSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('activateObjective'), objectiveId: idSchema }),
   /** Позначка сценарію (наприклад, перебіжчик розповів про охорону). */
   z.object({ type: z.literal('setFlag'), flag: idSchema }),
+  /** Усі армії власника загартовані — надбавка за складністю гри (I-28). */
+  z.object({ type: z.literal('hardenArmies'), ownerId: idSchema }),
 ]);
 export type CampaignEffect = z.infer<typeof campaignEffectSchema>;
 
@@ -48,6 +50,8 @@ export type CampaignEffect = z.infer<typeof campaignEffectSchema>;
 export const campaignTriggerSchema = z.discriminatedUnion('type', [
   /** На початку ходу з цим номером. */
   z.object({ type: z.literal('turn'), turn: positiveIntSchema }),
+  /** На початку ходу посилення розбійників — його задає складність (I-28). */
+  z.object({ type: z.literal('banditUpgrade') }),
   /** Одразу після виконання цілі. */
   z.object({ type: z.literal('objectiveCompleted'), objectiveId: idSchema }),
   /** Армія підійшла до головного поселення ближче за distance клітин, а в ньому немає жодного загону. */

@@ -1,10 +1,11 @@
 import type { UnitDefinition } from '../army/unitDefinition';
-import { findUnitDefinition, type GameConfig } from '../config/gameConfig';
+import type { GameConfig } from '../config/gameConfig';
 import type { GridPosition } from '../shared/schema';
 import { aliveStacks, battleTileAt, chebyshev, otherSide, type BattleStack, type BattleState } from './battle';
 import type { BattleAction } from './battleActions';
 import { nextStackOf } from './battleFlow';
 import { attackKind, isFlanked, reachableBattleCells } from './battleGeometry';
+import { battleUnit } from './battleUnit';
 import { computeDamage, isShaken } from './damage';
 
 /*
@@ -24,7 +25,7 @@ function bestTarget(battle: BattleState, stack: BattleStack, unit: UnitDefinitio
   const attacker = { ...stack, position: from };
   for (const target of aliveStacks(battle, otherSide(stack.side))) {
     const kind = attackKind(battle.map, from, target.position, unit);
-    const targetUnit = findUnitDefinition(config, target.unitTypeId);
+    const targetUnit = battleUnit(config, target);
     if (!kind || !targetUnit) continue;
     const damage = computeDamage(
       {
@@ -56,7 +57,7 @@ export function chooseAiAction(battle: BattleState, config: GameConfig): BattleA
   if (battle.status === 'finished') return null;
   const stack = nextStackOf(battle, battle.activeSide, config);
   if (!stack) return null;
-  const unit = findUnitDefinition(config, stack.unitTypeId);
+  const unit = battleUnit(config, stack);
   const fresh = battle.activeStackId !== stack.id;
   const actionPoints = fresh ? config.battle.actionPoints : stack.actionPoints;
   const attacked = fresh ? false : stack.attacked;

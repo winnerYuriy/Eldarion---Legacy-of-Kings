@@ -57,6 +57,7 @@ function stack(id: string, side: BattleSide, unitTypeId: string, count: number, 
     attacked: false,
     defending: false,
     tactics: false,
+    bonus: null,
     ...patch,
   };
 }
