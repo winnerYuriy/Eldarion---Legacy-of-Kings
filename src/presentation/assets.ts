@@ -108,8 +108,34 @@ export function unitArtUrl(unitTypeId: string, ownerId?: string): string | null 
  * `plot_locked`, `<buildingId>_<рівень>` (ратуша — рівень фортеці). Ключ, якого тут
  * немає, показується заглушкою — без запиту до сервера.
  */
-export const SETTLEMENT_ART: ReadonlySet<string> = new Set<string>();
+export const SETTLEMENT_ART: ReadonlySet<string> = new Set([
+  'village_bg',
+  'plot_empty',
+  'plot_locked',
+  'town_hall_1',
+  'farm_1',
+  'sawmill_1',
+  'quarry_1',
+  'barracks_1',
+]);
 
 export function settlementArtUrl(key: string, available: ReadonlySet<string> = SETTLEMENT_ART): string | null {
   return available.has(key) ? `${base}assets/images/settlement/${key}.webp` : null;
+}
+
+/** Картинка будівлі: свого рівня, а поки її немає — найближчого нижчого. */
+export function buildingArtUrl(definitionId: string, level: number, available: ReadonlySet<string> = SETTLEMENT_ART): string | null {
+  for (let candidate = level; candidate >= 1; candidate--) {
+    const url = settlementArtUrl(`${definitionId}_${candidate}`, available);
+    if (url) return url;
+  }
+  return null;
+}
+
+/** Завантажує картинки села наперед, щоб вкладка «Поселення» не блимала під час відкриття. */
+export function warmSettlementArt(): void {
+  for (const key of SETTLEMENT_ART) {
+    const url = settlementArtUrl(key);
+    if (url) new Image().src = url;
+  }
 }

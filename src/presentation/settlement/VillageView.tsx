@@ -1,7 +1,8 @@
+import type { CSSProperties } from 'react';
 import { strings } from '../../config/content/strings.uk';
-import { plotPosition, type PlotPosition } from '../../config/content/villageLayout';
+import { PLOT_WIDTH, plotPosition, type PlotPosition } from '../../config/content/villageLayout';
 import type { SettlementView, SlotView } from '../../application/queries/settlementView';
-import { settlementArtUrl } from '../assets';
+import { buildingArtUrl, settlementArtUrl } from '../assets';
 import { buildingIcon, buildingName, levelName, plotLabel } from './format';
 
 const t = strings.settlement;
@@ -13,7 +14,7 @@ interface VillageViewProps {
 
 /**
  * Мальоване село (специфікація §8): картина-тло 16:9, на ній ділянки-кнопки.
- * Поки картинок немає, тло — зелена галявина, а ділянки — круглі «таблички».
+ * Будівля без картинки показується круглою «табличкою» з емодзі й рівнем.
  */
 export function VillageView({ view, onOpen }: VillageViewProps) {
   const background = settlementArtUrl('village_bg');
@@ -32,14 +33,27 @@ export function VillageView({ view, onOpen }: VillageViewProps) {
   );
 }
 
-function artKey(slot: SlotView): string {
-  if (slot.state === 'locked') return 'plot_locked';
-  if (!slot.building) return 'plot_empty';
-  return `${slot.building.definitionId}_${slot.building.level}`;
+function plotArt(slot: SlotView): string | null {
+  if (slot.state === 'locked') return settlementArtUrl('plot_locked');
+  if (!slot.building) return settlementArtUrl('plot_empty');
+  return buildingArtUrl(slot.building.definitionId, slot.building.level);
+}
+
+/** Ромб землі з центром у точці ділянки; ближчі до глядача будівлі малюються поверх дальших. */
+function plotStyle({ x, y, scale = 1 }: PlotPosition): CSSProperties {
+  const width = PLOT_WIDTH * 100 * scale;
+  return {
+    left: `${x * 100}%`,
+    top: `${y * 100}%`,
+    width: `${width}%`,
+    marginLeft: `${-width / 2}%`,
+    marginTop: `${-width / 4}%`,
+    '--plot-depth': Math.round(y * 100),
+  } as CSSProperties;
 }
 
 function Plot({ slot, position, onOpen }: { slot: SlotView; position: PlotPosition; onOpen: (slotId: string) => void }) {
-  const art = settlementArtUrl(artKey(slot));
+  const art = plotArt(slot);
   const building = slot.building;
   const icon = slot.state === 'locked' ? '🌿' : building ? buildingIcon(building.definitionId) : '🌱';
   const title = slot.state === 'locked' ? t.lockedPlotCaption : building ? buildingName(building.definitionId) : t.emptyPlotCaption;
@@ -51,7 +65,7 @@ function Plot({ slot, position, onOpen }: { slot: SlotView; position: PlotPositi
       data-slot={slot.id}
       data-level={building?.level}
       aria-label={plotLabel(slot)}
-      style={{ left: `${position.x * 100}%`, top: `${position.y * 100}%` }}
+      style={plotStyle(position)}
       onClick={() => onOpen(slot.id)}
     >
       {art ? (

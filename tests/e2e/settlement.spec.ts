@@ -36,8 +36,19 @@ test.describe('екран поселення (Етап 3)', () => {
     await expect(slot(page, 'slot-2')).toHaveAccessibleName('Ділянка 2: Ферма, рівень I, працівники 10/10');
     await expect(slot(page, 'slot-5')).toHaveAccessibleName('Ділянка 5: Вільна ділянка');
     await expect(slot(page, 'slot-6')).toHaveAccessibleName('Ділянка 6: Заблокована ділянка');
-    // Картинок села ще немає — лише заглушки, без запитів до сервера.
-    await expect(page.locator('img[src*="settlement/"]')).toHaveCount(0);
+    // Тло й картинки ділянок справді завантажились.
+    await expect(page.locator('.village')).toHaveCSS('background-image', /settlement\/village_bg\.webp/);
+    const backgroundWidth = await page.locator('.village').evaluate(async (village) => {
+      const image = new Image();
+      image.src = getComputedStyle(village).backgroundImage.slice(5, -2);
+      await image.decode();
+      return image.naturalWidth;
+    });
+    expect(backgroundWidth).toBe(1792);
+    await expect(page.locator('.plot__art')).toHaveCount(8);
+    await expect
+      .poll(() => page.locator('.plot__art').evaluateAll((all) => all.every((image) => (image as HTMLImageElement).naturalWidth > 0)))
+      .toBe(true);
   });
 
   test('ділянка з клавіатури: Enter відкриває вікно, Esc закриває й повертає фокус', async ({ page }) => {
@@ -195,13 +206,18 @@ test.describe('екран поселення (Етап 3)', () => {
     expect(widths.village.scroll).toBeGreaterThan(widths.village.client);
   });
 
-  for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 720 }]) {
-    test(`16 ділянок із підписами не накривають одна одну (${viewport.width} px)`, async ({ page }) => {
+  // Найдовша назва (заглушка) і найвища картинка.
+  for (const [viewport, building] of [
+    [{ width: 390, height: 844 }, 'iron_mine'],
+    [{ width: 1280, height: 720 }, 'iron_mine'],
+    [{ width: 390, height: 844 }, 'barracks'],
+    [{ width: 1280, height: 720 }, 'barracks'],
+  ] as const) {
+    test(`16 ділянок (${building}) не накривають одна одну й натискаються (${viewport.width} px)`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await startCampaign(page);
       await endTurn(page);
-      // Найгірший випадок: усі 16 ділянок забудовано будівлею з найдовшою назвою.
-      await reloadWithAutosave(page, (state) => {
+      const change = (state: Record<string, unknown>) => {
         const fort = (state as { settlements: Record<string, unknown>[] }).settlements[0]!;
         const ids = Array.from({ length: 16 }, (_, i) => i + 1);
         fort.tier = 4;
@@ -212,16 +228,19 @@ test.describe('екран поселення (Етап 3)', () => {
         const population = fort.population as { assigned: Record<string, number>; unemployed: number; civilians: number };
         population.assigned = {};
         population.unemployed = population.civilians;
-      });
+      };
+      // Зміна виконується в сторінці з тексту функції, тож будівлю підставляємо прямо в текст.
+      const source = change.toString().replace('iron_mine', building);
+      await reloadWithAutosave(page, { toString: () => source } as unknown as typeof change);
       await page.getByRole('tab', { name: /Поселення/ }).click();
       await expect(page.locator('.plot')).toHaveCount(16);
       const overlaps = await page.evaluate(() => {
         const village = document.querySelector('.village')!.getBoundingClientRect();
         const parts = [...document.querySelectorAll('.plot')].flatMap((plot) =>
-          ['.plot__sign', '.plot__caption'].map((selector) => ({
-            slot: plot.getAttribute('data-slot'),
-            rect: plot.querySelector(selector)!.getBoundingClientRect(),
-          })),
+          ['.plot__sign', '.plot__caption'].flatMap((selector) => {
+            const element = plot.querySelector(selector);
+            return element ? [{ slot: plot.getAttribute('data-slot'), rect: element.getBoundingClientRect() }] : [];
+          }),
         );
         const found: string[] = [];
         for (const a of parts) {
@@ -238,6 +257,11 @@ test.describe('екран поселення (Етап 3)', () => {
         return found;
       });
       expect(overlaps).toEqual([]);
+      // Клік у середину ділянки влучає саме в неї, а не в сусідню високу будівлю.
+      for (const plot of await page.locator('.plot').all()) {
+        await plot.scrollIntoViewIfNeeded();
+        await plot.click({ trial: true, timeout: 2_000 });
+      }
     });
   }
 

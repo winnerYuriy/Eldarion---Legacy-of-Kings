@@ -242,7 +242,7 @@ single game resource icon, chunky cartoon shape with a thick dark brown outline,
 **Налаштування:**
 - Style Reference — `cozy_village_style.webp`, сила Mid (High, якщо стиль «пливе»).
 - Тло — 16:9 (1472 × 832); будівлі й ділянки — 1:1 (1024 × 1024).
-- Результат класти в `incoming-art/settlement/<файл>.png`. Фон будівель прибирає `tools/cutout-units.py` (без «тіні знизу»); у грі вони лежать у `public/assets/images/settlement/<файл>.webp`.
+- Результат класти в `incoming-art/settlement/<файл>.png`. Фон будівель прибирає `tools/cutout-buildings.py`; у грі вони лежать у `public/assets/images/settlement/<файл>.webp`.
 - Поки картинки немає, гра малює заглушку (кругла табличка з емодзі й рівнем), тож картинки можна додавати поступово.
 
 #### Якщо малювати в ChatGPT
@@ -255,11 +255,13 @@ single game resource icon, chunky cartoon shape with a thick dark brown outline,
 Edit the attached picture. Keep the same camera angle, art style, colours, light, forest, river, wooden bridge, log palisade, two watchtowers and the gate exactly as they are. Remove everything else that people built: the stone keep, the town hall, all houses and sheds, the water mill, the quarry, the well, the wheat field, the vegetable garden, the animal pen, the animals, the people, the cart and all fenced plots. Fill those places with flat open grass with a few wildflowers. Leave an empty packed-earth square in the middle and narrow dirt paths leading from it across the grass. The area inside the palisade must be empty and flat, so that buildings can be placed there later. No text. Landscape 16:9.
 ```
 
-**Будівля чи ділянка** (замість `<опис>` — рядок із таблиці нижче; одна картинка за раз):
+**Будівля** (замість `<опис>` — рядок із таблиці нижче; одна картинка за раз):
 
 ```
 Draw one single game building in exactly the same art style, camera angle and light as the attached picture: <опис>. The whole building is visible and centred, standing on a small patch of earth and grass. Plain pure white background, no shadow on the background, nothing else around, no text. Square 1:1.
 ```
+
+**Ділянка без будівлі** (`plot_empty`, `plot_locked`): у тому самому промпті замінити `one single game building` на `one single small square piece of land with no building on it`, а `The whole building is visible` — на `The whole piece of land is visible`. Інакше на ділянці з'явиться комора чи хата.
 
 #### Тло `village_bg` (16:9)
 

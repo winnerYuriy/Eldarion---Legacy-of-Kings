@@ -6,7 +6,7 @@ import { getSettlementView } from '../../application/queries/settlementView';
 import { createHeroRoutePlanner, getWorldView } from '../../application/queries/worldView';
 import type { GameSession } from '../../application/session/gameSession';
 import type { GridPosition } from '../../domain/shared/schema';
-import { IMAGES } from '../assets';
+import { IMAGES, warmSettlementArt } from '../assets';
 import { BattlePanel } from '../battle/BattlePanel';
 import {
   CampaignEndWindow,
@@ -49,6 +49,7 @@ export function CampaignScreen({ session }: { session: GameSession }) {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+  useEffect(warmSettlementArt, []);
 
   if (!settlementView) return null;
   const t = strings.settlement;

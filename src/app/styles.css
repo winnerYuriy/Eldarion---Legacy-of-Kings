@@ -953,12 +953,14 @@ kbd {
 .village {
   position: relative;
   width: 100%;
-  min-width: 48rem;
+  min-width: 52rem;
   aspect-ratio: 16 / 9;
   border: 1px solid var(--c-border-soft);
   border-radius: var(--radius);
   background-position: center;
   background-size: cover;
+  background-color: #557f2f;
+  isolation: isolate;
   overflow: hidden;
 }
 
@@ -968,17 +970,18 @@ kbd {
     radial-gradient(ellipse at 50% 48%, #77a443 0%, #557f2f 55%, #36591f 100%);
 }
 
+/*
+ * Ділянка — ромб землі (2:1). Без transform і z-index на самій кнопці: тоді підписи
+ * всіх ділянок лежать в одному шарі поверх усіх будівель.
+ */
 .plot {
   position: absolute;
-  display: grid;
-  justify-items: center;
-  width: 10%;
+  aspect-ratio: 2 / 1;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
   cursor: pointer;
-  transform: translate(-50%, -50%);
 }
 
 .plot:focus-visible {
@@ -986,17 +989,21 @@ kbd {
 }
 
 .plot__sign {
-  position: relative;
+  position: absolute;
+  bottom: 8%;
+  left: 50%;
+  z-index: var(--plot-depth);
   display: grid;
   place-items: center;
-  width: 62%;
+  width: 2.2rem;
   aspect-ratio: 1;
   border: 2px solid #6b4a24;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #f3e2b5, #d8b878 70%, #b48f52);
   box-shadow: 0 3px 6px rgb(0 0 0 / 0.45);
-  font-size: clamp(1rem, 2.1vw, 1.8rem);
+  font-size: 1.1rem;
   line-height: 1;
+  transform: translateX(-50%);
   transition: transform 120ms, box-shadow 120ms;
 }
 
@@ -1013,18 +1020,21 @@ kbd {
 .plot:hover .plot__sign,
 .plot:focus-visible .plot__sign {
   box-shadow: 0 0 0 3px var(--c-gold-bright), 0 3px 8px rgb(0 0 0 / 0.5);
-  transform: scale(1.07);
+  transform: translateX(-50%) scale(1.07);
 }
 
 .plot__art {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  z-index: var(--plot-depth);
   width: 100%;
   height: auto;
-  pointer-events: none;
 }
 
 .plot:hover .plot__art,
 .plot:focus-visible .plot__art {
-  filter: drop-shadow(0 0 4px var(--c-gold-bright));
+  filter: drop-shadow(0 0 3px var(--c-gold-bright)) brightness(1.08);
 }
 
 .plot__level {
@@ -1044,8 +1054,9 @@ kbd {
 
 .plot__caption {
   position: absolute;
-  top: calc(100% + 0.2rem);
+  top: 78%;
   left: 50%;
+  z-index: 200;
   display: grid;
   transform: translateX(-50%);
   width: max-content;
@@ -1054,8 +1065,8 @@ kbd {
   background: rgb(20 14 8 / 0.75);
   color: var(--c-text);
   font-family: var(--font-ui);
-  font-size: 0.7rem;
-  line-height: 1.25;
+  font-size: 0.66rem;
+  line-height: 1.2;
   text-align: center;
   white-space: nowrap;
 }
