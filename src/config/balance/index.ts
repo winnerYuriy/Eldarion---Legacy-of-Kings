@@ -3,6 +3,7 @@ import { army, equipment, units } from './army';
 import { battle } from './battle';
 import { buildingLevels } from './buildingLevels';
 import { buildings } from './buildings';
+import { difficulty } from './difficulty';
 import { economy, market, resources } from './economy';
 import { construction, settlementTiers, slotUnlock } from './settlementTiers';
 import { startingSettlement } from './startingSettlement';
@@ -20,6 +21,7 @@ export const gameConfigInput = {
   market,
   army,
   battle,
+  difficulty,
   resources,
   buildings,
   settlementTiers,

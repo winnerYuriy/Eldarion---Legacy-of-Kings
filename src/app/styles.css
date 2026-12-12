@@ -1497,6 +1497,53 @@ kbd {
   margin: 0;
 }
 
+/* Вибір складності: три кнопки-перемикачі поверх прихованих radio. */
+.difficulty {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+}
+
+.difficulty legend { padding: 0; }
+.difficulty .note { margin: 0.35rem 0 0; }
+
+.difficulty__options {
+  display: flex;
+  gap: 0.25rem;
+  width: fit-content;
+  margin-top: 0.3rem;
+  padding: 0.2rem;
+  border: 1px solid var(--c-border-soft);
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 0.35);
+}
+
+.difficulty__option { position: relative; cursor: var(--cursor-pointer); }
+
+.difficulty__option input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.difficulty__option span {
+  display: block;
+  padding: 0.4rem 0.85rem;
+  border-radius: calc(var(--radius) - 2px);
+  color: var(--c-text-muted);
+  font-family: var(--font-display);
+}
+
+.difficulty__option:hover span { color: var(--c-text); }
+
+.difficulty__option input:checked + span {
+  background: linear-gradient(180deg, #8a6a2e, #5c4419);
+  color: #fff4dc;
+}
+
+.difficulty__option input:focus-visible + span { outline: 2px solid var(--c-gold-bright); }
+
 /* ---------- Адаптація ---------- */
 @media (max-width: 640px) {
   .mission-card { grid-template-columns: 1fr; }
@@ -1662,6 +1709,13 @@ kbd {
   align-items: baseline;
   justify-content: space-between;
   gap: 0.5rem;
+}
+
+.battle-field__hardened {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  color: #f0a07a;
 }
 
 .battle-field__status {

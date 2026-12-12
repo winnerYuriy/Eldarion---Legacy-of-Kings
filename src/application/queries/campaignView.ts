@@ -1,4 +1,5 @@
 import type { GameConfig } from '../../domain/config/gameConfig';
+import type { BanditUpgrade, Difficulty } from '../../domain/campaign/difficulty';
 import type { CampaignState, ObjectiveStatus } from '../../domain/campaign/campaignDefinition';
 import { mainSettlementOf, type GameState } from '../../domain/game/gameState';
 import type { Id } from '../../domain/shared/schema';
@@ -18,6 +19,8 @@ export interface CampaignEventView {
 export interface CampaignView {
   readonly turn: number;
   readonly maxTurns: number;
+  readonly difficulty: Difficulty;
+  readonly banditUpgrade: BanditUpgrade;
   /** Видимі цілі в порядку сценарію. */
   readonly objectives: readonly ObjectiveView[];
   /** Подія, яку треба показати гравцю зараз (перша в черзі). */
@@ -49,6 +52,8 @@ export function getCampaignView(state: GameState, config: GameConfig): CampaignV
   return {
     turn: state.turn,
     maxTurns: definition.maxTurns,
+    difficulty: state.difficulty,
+    banditUpgrade: config.difficulty[state.difficulty].banditUpgrade,
     objectives,
     event: event ? { id: event.id, choices: event.choices.map((c) => c.id) } : null,
     result: campaign.result,

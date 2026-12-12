@@ -62,7 +62,8 @@ export function ContinueWindow() {
               💾 {t.autosaveLabel}
             </span>
             <span className="save-slot__info">
-              {save.record.summary.heroName} · {t.turn} {save.record.summary.turn}
+              {save.record.summary.heroName} · {t.turn} {save.record.summary.turn} ·{' '}
+              {strings.difficulty.names[save.record.state.difficulty]}
               <span className="note"> · {formatDate(save.record.savedAt)}</span>
             </span>
             <button type="button" className="button button--small button--primary" onClick={load}>

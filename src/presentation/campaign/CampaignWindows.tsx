@@ -11,11 +11,11 @@ export interface Line {
 }
 
 /** Репліки події: Ярема — з портретом, оповідь — курсивом, інші — з ім'ям мовця. */
-function Lines({ lines, heroName }: { lines: readonly Line[]; heroName: string }) {
+function Lines({ lines, heroName, bonus = '' }: { lines: readonly Line[]; heroName: string; bonus?: string }) {
   return (
     <div className="mission-lines">
       {lines.map((line, index) => {
-        const text = line.text.replaceAll('{name}', heroName);
+        const text = line.text.replaceAll('{name}', heroName).replaceAll('{bonus}', bonus);
         if (line.who === 'narrator') {
           return (
             <p key={index} className="mission-line mission-line--narrator">
@@ -47,6 +47,8 @@ function Lines({ lines, heroName }: { lines: readonly Line[]; heroName: string }
 interface EventWindowProps {
   event: CampaignEventView;
   heroName: string;
+  /** Що саме зростає в загартованих розбійників — для тексту їхньої події. */
+  bonus: string;
   /** Надсилає ResolveEvent; false — домен відмовив. */
   resolve: (eventId: string, choiceId: string | null) => boolean;
   /** Відповідь на обраний варіант: її показує екран, бо подія вже закрита в домені. */
@@ -57,7 +59,7 @@ interface EventWindowProps {
  * Вікно події місії (SCENARIO_01.md §7): репліки Яреми, а для події з вибором —
  * варіанти й відповідь на обраний. Подію без вибору можна закрити будь-як.
  */
-export function CampaignEventWindow({ event, heroName, resolve, onResponse }: EventWindowProps) {
+export function CampaignEventWindow({ event, heroName, bonus, resolve, onResponse }: EventWindowProps) {
   const texts = t.events[event.id];
   if (!texts) return null;
 
@@ -86,7 +88,7 @@ export function CampaignEventWindow({ event, heroName, resolve, onResponse }: Ev
         )
       }
     >
-      <Lines lines={texts.lines} heroName={heroName} />
+      <Lines lines={texts.lines} heroName={heroName} bonus={bonus} />
     </Window>
   );
 }
@@ -157,6 +159,8 @@ export function CampaignEndWindow({
           <dd>
             {s.turns} / {view.maxTurns}
           </dd>
+          <dt>{strings.difficulty.label}</dt>
+          <dd>{strings.difficulty.names[view.difficulty]}</dd>
           <dt>{t.end.population}</dt>
           <dd>{s.population}</dd>
           <dt>{t.end.tier}</dt>

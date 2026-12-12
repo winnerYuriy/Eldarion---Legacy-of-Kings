@@ -199,6 +199,8 @@ export const scenario01 = {
           { type: 'activateObjective', objectiveId: 'O3' },
         ],
       },
+      // Одноразове посилення; хід і сила — за складністю (GAME_BALANCE.md §11.2).
+      { id: 'ev_bandits_hardened', trigger: { type: 'banditUpgrade' }, effects: [{ type: 'hardenArmies', ownerId: 'bandits' }] },
       // Підказка Яреми: армія набігу на підході, а у фортеці жодного загону.
       { id: 'ev_empty_gate', trigger: { type: 'armyNearUndefended', armyId: 'army-raid', distance: 12 } },
       {

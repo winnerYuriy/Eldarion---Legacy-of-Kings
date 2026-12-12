@@ -3,6 +3,7 @@ import { armySchema, type Army } from '../army/army';
 import type { UnitStack } from '../army/unitStack';
 import { battleStateSchema } from '../battle/battle';
 import { campaignStateSchema, emptyCampaign } from '../campaign/campaignDefinition';
+import { difficultySchema, type Difficulty } from '../campaign/difficulty';
 import { buildWorld, guardArmyId } from '../campaign/scenario';
 import type { GameConfig } from '../config/gameConfig';
 import { heroNameSchema, heroSchema, type Hero } from '../hero/hero';
@@ -24,6 +25,8 @@ export const GAME_STATE_SCHEMA_VERSION = 1;
 export const gameStateSchema = z.object({
   schemaVersion: z.literal(GAME_STATE_SCHEMA_VERSION),
   turn: positiveIntSchema,
+  /** Складність, обрана перед новою грою; у збереженнях до I-28 — звичайна. */
+  difficulty: difficultySchema.default('normal'),
   activePlayerId: idSchema,
   world: worldStateSchema,
   /** Туман війни (I-24): розвідані клітини гравця `activePlayerId`, рядок «0»/«1» по клітинах. */
@@ -45,6 +48,8 @@ export type GameState = z.infer<typeof gameStateSchema>;
 export interface NewGameOptions {
   /** Ім'я героя з вікна «Нова гра»; за замовчуванням — зі сценарію. */
   readonly heroName?: string;
+  /** За замовчуванням — звичайна. */
+  readonly difficulty?: Difficulty;
 }
 
 function stacksFrom(specs: readonly { unitTypeId: Id; count: number }[], prefix: string, morale: number): UnitStack[] {
@@ -111,6 +116,7 @@ export function createInitialGameState(config: GameConfig, options: NewGameOptio
   return {
     schemaVersion: GAME_STATE_SCHEMA_VERSION,
     turn: 1,
+    difficulty: options.difficulty ?? 'normal',
     activePlayerId: scenario.playerId,
     world,
     explored: revealAround(unexplored(world), world, [settlement.position], config.world.startVisionRadius),

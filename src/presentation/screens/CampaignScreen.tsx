@@ -18,6 +18,7 @@ import {
   ObjectivesPanel,
   type Line,
 } from '../campaign/CampaignWindows';
+import { upgradeText } from '../campaign/difficultyFormat';
 import { MapPanel } from '../map/MapPanel';
 import { errorMessage } from '../settlement/format';
 import { SettlementPanel } from '../settlement/SettlementPanel';
@@ -237,6 +238,7 @@ export function CampaignScreen({ session }: { session: GameSession }) {
             key={campaignView.event.id}
             event={campaignView.event}
             heroName={campaignView.summary.heroName}
+            bonus={upgradeText(campaignView.banditUpgrade)}
             resolve={resolveEvent}
             onResponse={(title, lines) => setEventResponse({ title, lines })}
           />

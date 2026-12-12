@@ -11,6 +11,7 @@ import {
 } from '../construction/settlementTier';
 import { ROAD_SYMBOL, TERRAIN_LEGEND, scenarioSchema } from '../campaign/scenario';
 import type { CampaignCondition, CampaignEffect } from '../campaign/campaignDefinition';
+import { DIFFICULTIES, difficultyRulesSchema } from '../campaign/difficulty';
 import { buildingLevelsSchema } from '../construction/buildingLevelRules';
 import { constructionRulesSchema } from '../construction/constructionRules';
 import { economyRulesSchema } from '../economy/economyRules';
@@ -62,6 +63,7 @@ export const gameConfigSchema = z.object({
   market: marketRulesSchema,
   army: armyRulesSchema,
   battle: battleRulesSchema,
+  difficulty: difficultyRulesSchema,
   resources: z.array(resourceDefinitionSchema),
   buildings: z.array(buildingDefinitionSchema),
   settlementTiers: z.array(settlementTierSchema),
@@ -384,6 +386,10 @@ function checkCampaign(config: GameConfig): DomainError[] {
   const spawned = new Set(campaign.events.flatMap((e) => [...e.effects, ...e.choices.flatMap((c) => c.effects)]).flatMap((x) => (x.type === 'spawnArmy' ? [x.armyId] : [])));
   errors.push(...duplicateIds('scenario.campaign.objectives', campaign.objectives.map((o) => o.id)));
   errors.push(...duplicateIds('scenario.campaign.events', campaign.events.map((e) => e.id)));
+  for (const difficulty of DIFFICULTIES) {
+    const { turn } = config.difficulty[difficulty].banditUpgrade;
+    if (turn > campaign.maxTurns) errors.push(ruleViolation('bandit upgrade turn <= maxTurns', { difficulty, turn }));
+  }
   if (!campaign.objectives.some((o) => o.required)) errors.push(ruleViolation('campaign has a required objective'));
 
   const checkCondition = (from: string, condition: CampaignCondition) => {

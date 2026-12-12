@@ -20,6 +20,7 @@ import {
   type HeroDraw,
   type RouteDraw,
 } from '../canvas/worldRenderer';
+import { upgradeText } from '../campaign/difficultyFormat';
 import { costText } from '../settlement/format';
 import { TurnReportPanel } from '../settlement/SidePanels';
 import { Minimap } from './Minimap';
@@ -661,6 +662,11 @@ function CellInfo({ view, cell, route, planned }: { view: WorldView; cell: GridP
       {enemy && !object && !settlement && (
         <p className="cell-info__object" data-enemy-army={enemy.id}>
           ⚔ {t.enemyArmy}: {enemy.sizeEstimate ? t.guardSizes[enemy.sizeEstimate] : t.guardUnknown}
+        </p>
+      )}
+      {enemy?.hardening && (
+        <p className="note" data-hardened>
+          {strings.difficulty.hardenedArmy}: {upgradeText(enemy.hardening)}
         </p>
       )}
       {action && <p className="cell-info__action">{action}</p>}

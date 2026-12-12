@@ -3,7 +3,9 @@ import { attackKind, isFlanked, reachableBattleCells } from '../../domain/battle
 import { countOf, nextStackOf } from '../../domain/battle/battleFlow';
 import type { BattleTerrain } from '../../domain/battle/battleRules';
 import { computeDamage, isShaken } from '../../domain/battle/damage';
-import { findUnitDefinition, type GameConfig } from '../../domain/config/gameConfig';
+import { battleUnit } from '../../domain/battle/battleUnit';
+import type { BanditUpgrade } from '../../domain/campaign/difficulty';
+import type { GameConfig } from '../../domain/config/gameConfig';
 import type { GameState } from '../../domain/game/gameState';
 import type { GridPosition, Id } from '../../domain/shared/schema';
 import { playerSide } from '../battle/battleCommands';
@@ -39,6 +41,8 @@ export interface BattleStackView {
   readonly active: boolean;
   readonly actionPoints: number;
   readonly defending: boolean;
+  /** Загартований розбійник: характеристики вищі за звичайні (I-28). */
+  readonly hardened: boolean;
   /** Гравець може діяти цим загоном просто зараз. */
   readonly canAct: boolean;
   /** Куди загін дійде дією «Рух»; порожньо, якщо рух зараз недоступний. */
@@ -72,6 +76,8 @@ export interface BattleView {
   readonly templateId: Id;
   readonly objectId: Id | null;
   readonly stacks: readonly BattleStackView[];
+  /** Надбавка загартованих розбійників у цій битві; null — усі звичайні. */
+  readonly hardening: BanditUpgrade | null;
   readonly log: readonly BattleLogEntry[];
   readonly losses: { readonly player: readonly BattleLossView[]; readonly enemy: readonly BattleLossView[] };
 }
@@ -85,7 +91,7 @@ export function getBattleView(state: GameState, config: GameConfig): BattleView 
   const nextId = playerTurn && human ? nextStackOf(battle, human, config)?.id : undefined;
 
   const stacks = battle.stacks.map((stack): BattleStackView => {
-    const unit = findUnitDefinition(config, stack.unitTypeId);
+    const unit = battleUnit(config, stack);
     const own = stack.side === human;
     const active = battle.activeStackId === stack.id;
     const canAct = own && stack.id === nextId;
@@ -101,7 +107,7 @@ export function getBattleView(state: GameState, config: GameConfig): BattleView 
       for (const target of battle.stacks) {
         if (!isAlive(target) || target.side === stack.side) continue;
         const kind = attackKind(battle.map, stack.position, target.position, unit);
-        const targetUnit = findUnitDefinition(config, target.unitTypeId);
+        const targetUnit = battleUnit(config, target);
         if (!kind || !targetUnit) continue;
         const damage = computeDamage(
           {
@@ -139,6 +145,7 @@ export function getBattleView(state: GameState, config: GameConfig): BattleView 
       active,
       actionPoints,
       defending,
+      hardened: stack.bonus !== null,
       canAct,
       moves,
       targets,
@@ -170,6 +177,7 @@ export function getBattleView(state: GameState, config: GameConfig): BattleView 
     templateId: battle.map.templateId,
     objectId: battle.objectId,
     stacks,
+    hardening: battle.stacks.some((s) => s.bonus) ? config.difficulty[state.difficulty].banditUpgrade : null,
     log: battle.log,
     losses: { player: losses(human), enemy: losses(enemySide) },
   };
