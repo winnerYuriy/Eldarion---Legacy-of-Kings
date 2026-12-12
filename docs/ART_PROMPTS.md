@@ -245,6 +245,22 @@ single game resource icon, chunky cartoon shape with a thick dark brown outline,
 - Результат класти в `incoming-art/settlement/<файл>.png`. Фон будівель прибирає `tools/cutout-units.py` (без «тіні знизу»); у грі вони лежать у `public/assets/images/settlement/<файл>.webp`.
 - Поки картинки немає, гра малює заглушку (кругла табличка з емодзі й рівнем), тож картинки можна додавати поступово.
 
+#### Якщо малювати в ChatGPT
+
+Прикріпити до повідомлення `cozy_village_style.webp` і вставити промпт; негативного промпту там немає, тож заборони вписано в текст.
+
+**Тло `village_bg`:**
+
+```
+Edit the attached picture. Keep the same camera angle, art style, colours, light, forest, river, wooden bridge, log palisade, two watchtowers and the gate exactly as they are. Remove everything else that people built: the stone keep, the town hall, all houses and sheds, the water mill, the quarry, the well, the wheat field, the vegetable garden, the animal pen, the animals, the people, the cart and all fenced plots. Fill those places with flat open grass with a few wildflowers. Leave an empty packed-earth square in the middle and narrow dirt paths leading from it across the grass. The area inside the palisade must be empty and flat, so that buildings can be placed there later. No text. Landscape 16:9.
+```
+
+**Будівля чи ділянка** (замість `<опис>` — рядок із таблиці нижче; одна картинка за раз):
+
+```
+Draw one single game building in exactly the same art style, camera angle and light as the attached picture: <опис>. The whole building is visible and centred, standing on a small patch of earth and grass. Plain pure white background, no shadow on the background, nothing else around, no text. Square 1:1.
+```
+
 #### Тло `village_bg` (16:9)
 
 Розмітка ділянок у грі — `src/config/content/villageLayout.ts`; промпт описує ті самі місця. Коли тло буде готове, координати ділянок підженуться під нього.
