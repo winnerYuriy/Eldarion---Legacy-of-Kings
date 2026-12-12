@@ -1,7 +1,7 @@
 # ART_INVENTORY.md
 # ЕЛЬДАРІОН: СПАДОК КОРОЛІВ
 
-**Версія документа:** 1.8
+**Версія документа:** 1.9
 **Призначення:** перелік графіки, її призначення в грі та статус. Джерело істини про те, які зображення беремо, куди і що відкладаємо.
 
 ## 1. Джерела
@@ -28,7 +28,7 @@
 | `public/assets/images/units/{militia,spearman,archer,swordsman,crossbowman,shieldbearer}.webp` | Військо гравця: жетони в битві, панель «Зараз діє», армія героя, гарнізон, найм у казармі |
 | `public/assets/images/units/{spearman_2,archer_2,swordsman_2}.webp` | Покращені воїни. Вихідники: `incoming-art/units/spearman_2.png`; `incoming-art/leonardo-2026-12-12/` — «veteran medieval swordsman» і «medieval crossbowman» (на ньому лук, тож це стрілець). Ще потрібні `militia_2`, `crossbowman_2`, `shieldbearer_2` — до того базове зображення із зіркою |
 | `public/assets/images/heroes/yarema.webp` | Портрет Яреми у вікнах подій місії (з `incoming-art/heroes/yarema_portrait.jpg`, обрізано водяний знак, 234 × 234) |
-| `public/assets/images/settlement/` | Мальоване село на вкладці «Поселення»: тло `village_bg`, будівлі `<id>_<рівень>`, ділянка `plot_empty`. Закрите місце — просто трава (рішення власника 2026-12-12). Є: тло, вільна ділянка `plot_empty`, `town_hall_1`, `farm_1`, `sawmill_1`, `quarry_1`, `barracks_1`. Фон прибирає `python tools/cutout-buildings.py incoming-art/settlement public/assets/images/settlement <ключ>=<файл> …`; новий ключ додається в `SETTLEMENT_ART` (`src/presentation/assets.ts`). Без картинки свого рівня будівля показує нижчий рівень, без жодної — табличку |
+| `public/assets/images/settlement/` | Мальоване село на вкладці «Поселення»: тло `village_bg`, будівлі `<id>_<рівень>`, ділянка `plot_empty`. Закрите місце — просто трава (рішення власника 2026-12-12). Є: тло, вільна ділянка `plot_empty`, `town_hall_1`, `farm_1`, `sawmill_1`, `quarry_1`, `barracks_1`, `iron_mine_1`, `warehouse_1`, `forge_1`, `market_1`. Фон прибирає `python tools/cutout-buildings.py incoming-art/settlement public/assets/images/settlement <ключ>=<файл> …`; новий ключ додається в `SETTLEMENT_ART` (`src/presentation/assets.ts`). Без картинки свого рівня будівля показує нижчий рівень, без жодної — табличку |
 | `public/assets/images/units/bandit_{militia,spearman,archer}.webp` | Розбійники: ті самі типи юнітів, власний набір зображень (вибирається за власником армії) |
 
 **Юніти** згенеровано власником у Leonardo.ai за промптами `docs/ART_PROMPTS.md` (2026-12-02). Фон і тінь прибирає `tools/cutout-units.py` (Pillow, NumPy, SciPy): `python tools/cutout-units.py incoming-art/units public/assets/images/units <id> …`. Юніт без зображення показується значком. Арбалетника перегенеровано за оновленим промптом (перший варіант відхилено: не видно арбалета, щит кольору розбійників).
@@ -79,7 +79,7 @@
 | Пласкі тайли землі: трава, вода, болото, дорога, брід, міст | 4 | Малюються кодом на Canvas (`terrainPainter.ts`) |
 | Іконки ресурсів: золото, деревина, камінь, залізо, їжа | 3А | Емодзі або прості SVG |
 | Головний герой (молодий спадкоємець): портрет і вершник | 4 | Без зображення |
-| Мальоване село: ще 22 зображення (`iron_mine_1`, `warehouse_1`, `forge_1`, `market_1` і рівні II–III усіх будівель), промпти — `ART_PROMPTS.md` §6.7 | Ріст поселення, ч. 3 | Картинка нижчого рівня або кругла табличка з емодзі та рівнем |
+| Мальоване село: ще 18 зображень (рівні II–III усіх дев’яти будівель), промпти — `ART_PROMPTS.md` §6.7 | Ріст поселення, ч. 3 | Картинка нижчого рівня або кругла табличка з емодзі та рівнем |
 | Списоносець II рівня (покращений воїн) | Ріст поселення, ч. 4 | Зображення є: `incoming-art/units/spearman_2.png`; підключити разом із покращеними воїнами |
 
 ## 5. Технічні вимоги
@@ -89,6 +89,10 @@
 - **Ракурс:** три чверті збоку для спрайтів поверх пласких тайлів квадратної сітки.
 
 ## 6. Журнал змін
+
+### 1.9 — 2026-12-12
+
+Підключено шахту, склад, кузню й ринок рівня I: кожна будівля тепер має картинку.
 
 ### 1.8 — 2026-12-12
 

@@ -129,6 +129,10 @@ export const SETTLEMENT_ART: ReadonlySet<string> = new Set([
   'sawmill_1',
   'quarry_1',
   'barracks_1',
+  'iron_mine_1',
+  'warehouse_1',
+  'forge_1',
+  'market_1',
 ]);
 
 export function settlementArtUrl(key: string, available: ReadonlySet<string> = SETTLEMENT_ART): string | null {

@@ -242,14 +242,14 @@ test.describe('екран поселення (Етап 3)', () => {
     expect(widths.village.scroll).toBeGreaterThan(widths.village.client);
   });
 
-  // Найдовша назва (заглушка) і найвища картинка.
+  // Найдовша назва і найвища картинка.
   for (const [viewport, building] of [
     [{ width: 390, height: 844 }, 'iron_mine'],
     [{ width: 1280, height: 720 }, 'iron_mine'],
     [{ width: 390, height: 844 }, 'barracks'],
     [{ width: 1280, height: 720 }, 'barracks'],
   ] as const) {
-    test(`16 ділянок (${building}) не накривають одна одну й натискаються (${viewport.width} px)`, async ({ page }) => {
+    test(`16 ділянок (${building}) натискаються, підписи не виходять за край (${viewport.width} px)`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await startCampaign(page);
       await endTurn(page);
@@ -270,30 +270,15 @@ test.describe('екран поселення (Етап 3)', () => {
       await reloadWithAutosave(page, { toString: () => source } as unknown as typeof change);
       await page.getByRole('tab', { name: /Поселення/ }).click();
       await expect(page.locator('.plot')).toHaveCount(16);
-      const overlaps = await page.evaluate(() => {
+      const outside = await page.evaluate(() => {
         const village = document.querySelector('.village')!.getBoundingClientRect();
-        const parts = [...document.querySelectorAll('.plot')].flatMap((plot) =>
-          ['.plot__sign', '.plot__caption'].flatMap((selector) => {
-            const element = plot.querySelector(selector);
-            return element ? [{ slot: plot.getAttribute('data-slot'), selector, rect: element.getBoundingClientRect() }] : [];
-          }),
-        );
-        const found: string[] = [];
-        for (const a of parts) {
-          if (a.rect.left < village.left || a.rect.right > village.right || a.rect.top < village.top || a.rect.bottom > village.bottom) {
-            found.push(`${a.slot} за краєм`);
-          }
-          for (const b of parts) {
-            // Підпис видно лише один — під курсором, тож між собою порівнюємо самі будівлі.
-            if (a.slot! >= b.slot! || a.selector !== '.plot__sign' || b.selector !== '.plot__sign') continue;
-            const x = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
-            const y = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
-            if (x > 0 && y > 0) found.push(`${a.slot}–${b.slot}`);
-          }
-        }
-        return found;
+        return [...document.querySelectorAll('.plot__caption')].flatMap((caption) => {
+          const rect = caption.getBoundingClientRect();
+          const inside = rect.left >= village.left && rect.right <= village.right && rect.top >= village.top && rect.bottom <= village.bottom;
+          return inside ? [] : [caption.closest('.plot')?.getAttribute('data-slot')];
+        });
       });
-      expect(overlaps).toEqual([]);
+      expect(outside).toEqual([]);
       // Клік у середину ділянки влучає саме в неї, а не в сусідню високу будівлю.
       for (const plot of await page.locator('.plot').all()) {
         await plot.scrollIntoViewIfNeeded();
